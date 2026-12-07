@@ -683,7 +683,7 @@ Plan agreed: 1 bone map, 2 rest pose, 3 leg IK (not started).
 - Offscreen runs never write imgui.ini (`IniFilename = nullptr`), so tests
   do not touch the user's settings.
 
-## About window (2026-12-07, released as v0.1.3)
+## About window (2026-12-07, released as v0.1.3, CI green)
 
 Help > About FuwaFuwaDance: the logo drawn with ImDrawList (`DrawLogo`,
 same geometry as data/fuwafuwadance.svg), version (FFD_VERSION), "by
