@@ -27,7 +27,11 @@ Last updated: 2026-12-07 (renamed to FuwaFuwaDance, v0.1.0 released).
   1. Delete the old fork ZeonPlay/MikuDanceStudio-Linux (unused). Needs the
      user to delete it in Settings, or `gh auth refresh -h github.com -s
      delete_repo` first (gh has no delete_repo scope yet).
-  2. AUR: the user is creating an account. When they have one and their SSH
+  2. AUR: blocked. On 2026-12-07 AUR registration was temporarily closed
+     (wave of automated sign-ups; announced on aur-general / Arch news, no
+     manual queue). Ask the user whether it has reopened; do not retry the
+     page. Meanwhile Arch users use the release .pkg.tar.zst or `makepkg -si`
+     in `packaging/arch`. Once they have an account and their SSH
      key (`~/.ssh/aur`) is added: clone `ssh://aur@aur.archlinux.org/
      fuwafuwadance.git`, copy `packaging/arch/PKGBUILD` and `.SRCINFO`
      (sha256 already pinned for v0.1.0), commit as ZeonPlay, push.
