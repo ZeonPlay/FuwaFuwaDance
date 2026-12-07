@@ -1,6 +1,6 @@
 pkgbase = fuwafuwadance
 	pkgdesc = Play and edit MikuMikuDance models, motions, projects and music natively (MMD 9.32 compatible)
-	pkgver = 0.1.1
+	pkgver = 0.1.2
 	pkgrel = 1
 	url = https://github.com/ZeonPlay/FuwaFuwaDance
 	arch = x86_64
@@ -16,7 +16,7 @@ pkgbase = fuwafuwadance
 	depends = glibc
 	depends = hicolor-icon-theme
 	optdepends = ffmpeg: music other than WAV, and video export
-	source = fuwafuwadance-0.1.1.tar.gz::https://github.com/ZeonPlay/FuwaFuwaDance/archive/refs/tags/v0.1.1.tar.gz
-	sha256sums = b94cb499ada05162587bf191d330d50cac014c5ca3890433a50b0258510085d4
+	source = fuwafuwadance-0.1.2.tar.gz::https://github.com/ZeonPlay/FuwaFuwaDance/archive/refs/tags/v0.1.2.tar.gz
+	sha256sums = 2fc34a7f0395d5a73c57e8d6f5fa49e9f07d7de5a7faa7c3246569d5f91cab14
 
 pkgname = fuwafuwadance
