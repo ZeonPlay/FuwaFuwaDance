@@ -515,6 +515,14 @@ native = Arch .pkg.tar.zst + .deb + .rpm; no AUR account yet.
   depends only on libc6/libepoxy0/libgcc-s1/libstdc++6. .deb / .rpm not yet
   installed on a real Ubuntu / Fedora. makepkg's `-debug` package is left
   out of releases.
+- App icon: `data/fuwafuwadance.svg` (+ 128 / 256 PNGs rendered from it with
+  rsvg-convert), drawn for this project on 2026-12-07: a coral ribbon's
+  motion path with three keyframe diamonds cut into it, on a flat ink tile
+  (#1d1930 / #ff6f91; no gradients, glows or sparkles, by the user's
+  /unslop). The icon used before was MikuMikuDance's own app.ico (from
+  upstream res/assets): it was removed from the whole git history and
+  v0.1.0 was re-released. Never take icons or images from the upstream
+  `res/` folder: they are extracted MMD resources.
 - Renamed MikuDanceStudio-Linux -> FuwaFuwaDance (user: name from MMD's style
   but no "MMD"/"Miku"; candidates were web-checked first, as the user asked).
   Env vars / CMake options use `FFD_`; `MigrateOldSettings` (main.cpp) copies

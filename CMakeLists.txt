@@ -131,6 +131,9 @@ endif()
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/fuwafuwadance.desktop "${FFD_DESKTOP}")
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/fuwafuwadance.desktop
         DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES data/fuwafuwadance.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+install(FILES data/fuwafuwadance-256.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps
+        RENAME fuwafuwadance.png)
 install(FILES data/fuwafuwadance.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/128x128/apps)
 install(FILES data/fuwafuwadance-mime.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/mime/packages)
 install(FILES data/io.github.zeonplay.fuwafuwadance.metainfo.xml
@@ -166,5 +169,7 @@ set(CPACK_RPM_PACKAGE_AUTOREQ ON)
 set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION
     /usr/share/applications /usr/share/icons /usr/share/icons/hicolor
     /usr/share/icons/hicolor/128x128 /usr/share/icons/hicolor/128x128/apps
+    /usr/share/icons/hicolor/256x256 /usr/share/icons/hicolor/256x256/apps
+    /usr/share/icons/hicolor/scalable /usr/share/icons/hicolor/scalable/apps
     /usr/share/mime /usr/share/mime/packages /usr/share/metainfo)
 include(CPack)

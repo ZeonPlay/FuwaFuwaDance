@@ -28,7 +28,7 @@ cd "$work"
 APPIMAGE_EXTRACT_AND_RUN=1 LDAI_OUTPUT="FuwaFuwaDance-$version-x86_64.AppImage" \
     "$linuxdeploy" --appdir AppDir \
     --desktop-file AppDir/usr/share/applications/fuwafuwadance.desktop \
-    --icon-file AppDir/usr/share/icons/hicolor/128x128/apps/fuwafuwadance.png \
+    --icon-file AppDir/usr/share/icons/hicolor/256x256/apps/fuwafuwadance.png \
     --output appimage
 mv "FuwaFuwaDance-$version-x86_64.AppImage" "$out_dir/"
 echo "$out_dir/FuwaFuwaDance-$version-x86_64.AppImage"
