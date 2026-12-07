@@ -10,7 +10,7 @@ depends=('sdl3' 'libepoxy' 'gcc-libs' 'glibc' 'hicolor-icon-theme')
 makedepends=('cmake' 'ninja' 'glm' 'pkgconf')
 optdepends=('ffmpeg: music other than WAV, and video export')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('4bfb652498331e1636f2b3ba42159eea9ddb866913e318d7d15b882b07aaf551')
+sha256sums=('7d9a7612107fb65266f6b519a144246093903c785a2377645aacd5cbf8c79e05')
 _srcdir="FuwaFuwaDance-$pkgver"
 
 build() {

@@ -17,6 +17,6 @@ pkgbase = fuwafuwadance
 	depends = hicolor-icon-theme
 	optdepends = ffmpeg: music other than WAV, and video export
 	source = fuwafuwadance-0.1.0.tar.gz::https://github.com/ZeonPlay/FuwaFuwaDance/archive/refs/tags/v0.1.0.tar.gz
-	sha256sums = 4bfb652498331e1636f2b3ba42159eea9ddb866913e318d7d15b882b07aaf551
+	sha256sums = 7d9a7612107fb65266f6b519a144246093903c785a2377645aacd5cbf8c79e05
 
 pkgname = fuwafuwadance
