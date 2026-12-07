@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-pmx">
+    <comment>MikuMikuDance PMX model</comment>
+    <magic><match type="string" offset="0" value="PMX "/></magic>
+    <glob pattern="*.pmx"/>
+  </mime-type>
+  <mime-type type="application/x-pmd">
+    <comment>MikuMikuDance PMD model</comment>
+    <magic><match type="string" offset="0" value="Pmd"/></magic>
+    <glob pattern="*.pmd"/>
+  </mime-type>
+  <mime-type type="application/x-vmd">
+    <comment>MikuMikuDance VMD motion</comment>
+    <magic><match type="string" offset="0" value="Vocaloid Motion Data"/></magic>
+    <glob pattern="*.vmd"/>
+  </mime-type>
+  <mime-type type="application/x-pmm">
+    <comment>MikuMikuDance project</comment>
+    <magic><match type="string" offset="0" value="Polygon Movie maker"/></magic>
+    <glob pattern="*.pmm"/>
+  </mime-type>
+</mime-info>

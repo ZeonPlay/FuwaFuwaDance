@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.zeonplay.fuwafuwadance</id>
+  <name>FuwaFuwaDance</name>
+  <summary>Play and edit MikuMikuDance models, motions, projects and music</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.zeonplay">
+    <name>ZeonPlay</name>
+  </developer>
+  <description>
+    <p>
+      FuwaFuwaDance plays and edits MikuMikuDance data natively on Linux,
+      without Wine: PMX and PMD models, VMD motions and camera motions, DirectX
+      .x accessories and stages, .pmm projects and music, with Bullet physics set
+      up like MikuMikuDance 9.32.
+    </p>
+    <ul>
+      <li>MMD-style rendering: toon, sphere maps, edges, ground shadow, self shadow</li>
+      <li>Editor: bone gizmo, keys, timeline, interpolation curves, undo and redo</li>
+      <li>Fit a camera motion to a taller or shorter model</li>
+      <li>Video export through ffmpeg</li>
+      <li>Light on low-end hardware: GPU skinning, culling, quality presets</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">fuwafuwadance.desktop</launchable>
+  <url type="homepage">https://github.com/ZeonPlay/FuwaFuwaDance</url>
+  <url type="bugtracker">https://github.com/ZeonPlay/FuwaFuwaDance/issues</url>
+  <content_rating type="oars-1.1"/>
+  <provides>
+    <binary>fuwafuwadance</binary>
+  </provides>
+  <releases>
+    <release version="0.1.0" date="2026-12-07"/>
+  </releases>
+</component>

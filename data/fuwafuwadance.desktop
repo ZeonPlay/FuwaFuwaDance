@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=FuwaFuwaDance
+GenericName=MMD Dance Editor
+Comment=Play and edit MikuMikuDance models, motions, projects and music
+Exec=fuwafuwadance %F
+Icon=fuwafuwadance
+Terminal=false
+Categories=Graphics;3DGraphics;Viewer;
+MimeType=application/x-pmx;application/x-pmd;application/x-vmd;application/x-pmm;
+Keywords=MMD;MikuMikuDance;PMX;PMD;VMD;

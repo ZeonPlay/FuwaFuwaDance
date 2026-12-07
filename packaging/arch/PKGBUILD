@@ -1,0 +1,27 @@
+# Maintainer: ZeonPlay <https://github.com/ZeonPlay>
+pkgname=fuwafuwadance
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Play and edit MikuMikuDance models, motions, projects and music natively (MMD 9.32 compatible)"
+arch=('x86_64')
+url="https://github.com/ZeonPlay/FuwaFuwaDance"
+license=('MIT' 'Zlib')
+depends=('sdl3' 'libepoxy' 'gcc-libs' 'glibc' 'hicolor-icon-theme')
+makedepends=('cmake' 'ninja' 'glm' 'pkgconf')
+optdepends=('ffmpeg: music other than WAV, and video export')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+_srcdir="FuwaFuwaDance-$pkgver"
+
+build() {
+  cmake -S "$_srcdir" -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build build
+}
+
+package() {
+  DESTDIR="$pkgdir" cmake --install build
+  install -Dm644 "$_srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "$_srcdir/THIRD-PARTY-NOTICES.md" "$pkgdir/usr/share/licenses/$pkgname/THIRD-PARTY-NOTICES.md"
+}
