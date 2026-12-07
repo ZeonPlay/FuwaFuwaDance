@@ -102,7 +102,7 @@ folder was available to check the real ones).
 
 - Native only (no Wine). SDL3 + OpenGL 3.3 (libepoxy) + Dear ImGui + glm +
   Bullet 2.75; ffmpeg CLI for audio decoding.
-- Repo rule (`CLAUDE.md`): **never** add `Co-Authored-By: Claude` or any AI
+- Repo rule (local, untracked notes file): **never** add any AI
   attribution to commit messages. Author ZeonPlay. Commit and push only when
   the user asks.
 - Own repository, not a fork, branch `main`. Never push to upstream jstzwj.
@@ -547,7 +547,7 @@ native = Arch .pkg.tar.zst + .deb + .rpm; no AUR account yet.
   unmodified + its LICENSE), `data/` (desktop, mime, icon, AppStream
   metainfo), `packaging/arch/PKGBUILD` (AUR, from the GitHub tag tarball,
   system sdl3), `packaging/appimage/build-appimage.sh` (linuxdeploy),
-  `.github/workflows/release.yml`, `THIRD-PARTY-NOTICES.md`, `CLAUDE.md`.
+  `.github/workflows/release.yml`, `THIRD-PARTY-NOTICES.md`.
 - MikuMikuDance's toon textures are no longer used or shipped (extracted MMD
   resources, outside MIT). `Renderer::SharedToon` searches `$FFD_TOON_DIR`,
   `$XDG_DATA_HOME|~/.local/share/fuwafuwadance/toon`, `<bin>/../share/
