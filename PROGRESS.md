@@ -50,7 +50,14 @@ Last updated: 2026-12-07 (v0.1.1: own toons, Bullet 3 engine, motion retargeting
      **v0.1.1** (CI run by workflow_dispatch first, because the Bullet 3
      object sealing (`ld -r` / `objcopy`) had only been built locally; then
      version bump, tag, release notes added with `gh release edit`, then
-     `updpkgsums` + `.SRCINFO`).
+     `updpkgsums` + `.SRCINFO`). Released:
+     https://github.com/ZeonPlay/FuwaFuwaDance/releases/tag/v0.1.1 (all CI
+     jobs green; the AppImage checked here: sha256 OK, renders identically).
+     The first CI run caught a bug: makepkg builds with `-flto=auto`, whose
+     objects hold only GCC IR, so `ld -r --gc-sections` found no symbols
+     ("--gc-sections requires a defined symbol root"); `ffd_bullet3` and
+     `ffd_physics3` are now compiled with `-fno-lto`. Test LTO locally with
+     `-DCMAKE_CXX_FLAGS="-O2 -flto=auto" -DCMAKE_EXE_LINKER_FLAGS=-flto=auto`.
   8. **NEXT:** step 3 of retargeting = leg IK added at load for models
      without IK (asked for after steps 1-2; the user tests v0.1.1 first).
   9. Then the feature ideas under "Not done yet".
