@@ -22,6 +22,7 @@
 #include "imgui_impl_sdl3.h"
 
 #include "app.hpp"
+#include "theme.hpp"
 #include "diag.hpp"
 #include "perf.hpp"
 #include "pmm.hpp"
@@ -105,6 +106,8 @@ void PushScriptEvent(SDL_Window* window, const ScriptEvent& e, float& mx, float&
         } else if (name == "delete") { k = SDLK_DELETE; sc = SDL_SCANCODE_DELETE; }
         else if (name == "return") { k = SDLK_RETURN; sc = SDL_SCANCODE_RETURN; }
         else if (name == "space") { k = SDLK_SPACE; sc = SDL_SCANCODE_SPACE; }
+        else if (name == "escape") { k = SDLK_ESCAPE; sc = SDL_SCANCODE_ESCAPE; }
+        else if (name == "f12") { k = SDLK_F12; sc = SDL_SCANCODE_F12; }
         auto push = [&](SDL_Keycode key, SDL_Scancode code, bool down, SDL_Keymod mod) {
             SDL_Event kev{};
             kev.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
@@ -307,6 +310,49 @@ private:
     bool ok_ = false;
 };
 
+// File > Save image (F12): the 3D view without the editor overlays, at the
+// view's size, rendered at twice the size and averaged down (smooth edges
+// whatever the quality setting).  Written with SDL_SavePNG.
+bool SaveViewImage(App& app, int w, int h, std::string* error) {
+    const int ss = std::max(w, h) * 2 <= 8192 ? 2 : 1;
+    Target t;
+    if (!t.Create(w * ss, h * ss)) {
+        *error = "framebuffer incomplete";
+        return false;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, t.fbo);
+    RenderScene(app, 0, 0, w * ss, h * ss, static_cast<float>(ss), app.options.shadowMapSize);
+    std::vector<unsigned char> big(static_cast<std::size_t>(w) * ss * h * ss * 4);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, w * ss, h * ss, GL_RGBA, GL_UNSIGNED_BYTE, big.data());
+    SDL_Surface* surface = SDL_CreateSurface(w, h, SDL_PIXELFORMAT_RGBA32);
+    if (!surface) {
+        *error = SDL_GetError();
+        return false;
+    }
+    const std::size_t bigRow = static_cast<std::size_t>(w) * ss * 4;
+    for (int y = 0; y < h; ++y) {
+        auto* out = static_cast<unsigned char*>(surface->pixels) + static_cast<std::size_t>(y) * surface->pitch;
+        const int srcY = (h - 1 - y) * ss; // GL rows are bottom-up
+        for (int x = 0; x < w; ++x) {
+            for (int c = 0; c < 3; ++c) {
+                int sum = 0;
+                for (int dy = 0; dy < ss; ++dy)
+                    for (int dx = 0; dx < ss; ++dx)
+                        sum += big[static_cast<std::size_t>(srcY + dy) * bigRow +
+                                   static_cast<std::size_t>(x * ss + dx) * 4 + static_cast<std::size_t>(c)];
+                out[x * 4 + c] = static_cast<unsigned char>(sum / (ss * ss));
+            }
+            out[x * 4 + 3] = 255;
+        }
+    }
+    const bool ok = SDL_SavePNG(surface, app.saveImagePath.c_str());
+    if (!ok)
+        *error = SDL_GetError();
+    SDL_DestroySurface(surface);
+    return ok;
+}
+
 // GPU time of the scene, read a few frames late so the CPU never waits.
 class GpuTimer {
 public:
@@ -423,28 +469,109 @@ void LoadFonts(float scale) {
         if (SDL_GetPathInfo(path, nullptr)) {
             ImFontConfig cfg;
             cfg.FontNo = 0;
-            if (io.Fonts->AddFontFromFileTTF(path, 16.0f * scale, &cfg))
-                return;
+            if (io.Fonts->AddFontFromFileTTF(path, theme::kFontBody, &cfg))
+                break;
         }
     }
-    io.Fonts->AddFontDefault();
+    if (io.Fonts->Fonts.empty())
+        io.Fonts->AddFontDefault();
+    ImGuiStyle& style = ImGui::GetStyle();
+    style.FontSizeBase = theme::kFontBody;
+    style.FontScaleDpi = scale; // the meta size (PushFont(nullptr, 13)) scales too
 }
 
 void Style() {
+    using namespace theme;
     ImGui::StyleColorsDark();
     ImGuiStyle& s = ImGui::GetStyle();
-    s.WindowRounding = 3;
-    s.FrameRounding = 3;
-    s.GrabRounding = 3;
-    s.TabRounding = 3;
+    // Spacing on a 4 px grid; buttons and fields are 24 px tall.
+    s.WindowPadding = ImVec2(12, 8);
+    s.FramePadding = ImVec2(8, 4);
+    s.ItemSpacing = ImVec2(8, 4);
+    s.ItemInnerSpacing = ImVec2(4, 4);
+    s.CellPadding = ImVec2(4, 2);
+    s.IndentSpacing = 16;
+    s.ScrollbarSize = 12;
+    s.ScrollbarPadding = 2;
+    s.GrabMinSize = 12;
+    s.SeparatorTextPadding = ImVec2(0, 4);
+    s.SeparatorTextBorderSize = 1;
+    // Radius by size: grabs 4, controls 6, popups and children 8.
+    s.WindowRounding = 0;
+    s.ChildRounding = 8;
+    s.PopupRounding = 8;
+    s.FrameRounding = 6;
+    s.GrabRounding = 4;
+    s.TabRounding = 6;
+    s.ScrollbarRounding = 6;
+    s.MenuItemRounding = 4;
+    // Hairlines instead of shadows.
     s.WindowBorderSize = 1;
-    s.FramePadding = ImVec2(6, 3);
-    s.ItemSpacing = ImVec2(6, 4);
+    s.ChildBorderSize = 1;
+    s.PopupBorderSize = 1;
+    s.FrameBorderSize = 0;
+    s.TabBorderSize = 0;
+    s.TabBarBorderSize = 1;
+    s.TabBarOverlineSize = 2;
+    s.DockingSeparatorSize = 2;
+
     ImVec4* c = s.Colors;
-    c[ImGuiCol_WindowBg] = ImVec4(0.12f, 0.12f, 0.14f, 1.0f);
-    c[ImGuiCol_Header] = ImVec4(0.26f, 0.36f, 0.52f, 0.6f);
-    c[ImGuiCol_HeaderHovered] = ImVec4(0.30f, 0.42f, 0.62f, 0.8f);
-    c[ImGuiCol_HeaderActive] = ImVec4(0.34f, 0.48f, 0.70f, 1.0f);
+    const auto set = [c](ImGuiCol slot, ImU32 color) { c[slot] = Vec(color); };
+    set(ImGuiCol_Text, kText);
+    set(ImGuiCol_TextDisabled, kMuted);
+    set(ImGuiCol_WindowBg, kPanel);
+    set(ImGuiCol_ChildBg, Rgb(0, 0, 0, 0));
+    set(ImGuiCol_PopupBg, kField);
+    set(ImGuiCol_Border, kLine);
+    set(ImGuiCol_BorderShadow, Rgb(0, 0, 0, 0));
+    set(ImGuiCol_FrameBg, kField);
+    set(ImGuiCol_FrameBgHovered, kRaised);
+    set(ImGuiCol_FrameBgActive, kHover);
+    set(ImGuiCol_TitleBg, kDeep);
+    set(ImGuiCol_TitleBgActive, kDeep);
+    set(ImGuiCol_TitleBgCollapsed, kDeep);
+    set(ImGuiCol_MenuBarBg, kDeep);
+    set(ImGuiCol_ScrollbarBg, Rgb(0, 0, 0, 0));
+    set(ImGuiCol_ScrollbarGrab, kHover);
+    set(ImGuiCol_ScrollbarGrabHovered, kPressed);
+    set(ImGuiCol_ScrollbarGrabActive, Rgb(66, 66, 74));
+    set(ImGuiCol_CheckMark, kText);
+    set(ImGuiCol_SliderGrab, Rgb(92, 92, 102));
+    set(ImGuiCol_SliderGrabActive, kAccent);
+    set(ImGuiCol_Button, kRaised);
+    set(ImGuiCol_ButtonHovered, kHover);
+    set(ImGuiCol_ButtonActive, kPressed);
+    set(ImGuiCol_Header, kRaised);
+    set(ImGuiCol_HeaderHovered, kHover);
+    set(ImGuiCol_HeaderActive, kPressed);
+    set(ImGuiCol_Separator, kLine);
+    set(ImGuiCol_SeparatorHovered, kPressed);
+    set(ImGuiCol_SeparatorActive, kAccent);
+    set(ImGuiCol_ResizeGrip, Rgb(0, 0, 0, 0));
+    set(ImGuiCol_ResizeGripHovered, kPressed);
+    set(ImGuiCol_ResizeGripActive, kAccent);
+    set(ImGuiCol_InputTextCursor, kText);
+    set(ImGuiCol_Tab, kDeep);
+    set(ImGuiCol_TabHovered, kHover);
+    set(ImGuiCol_TabSelected, kPanel);
+    set(ImGuiCol_TabSelectedOverline, kAccent);
+    set(ImGuiCol_TabDimmed, kDeep);
+    set(ImGuiCol_TabDimmedSelected, kPanel);
+    set(ImGuiCol_TabDimmedSelectedOverline, Rgb(0, 0, 0, 0));
+    set(ImGuiCol_DockingPreview, Rgb(255, 111, 145, 70));
+    set(ImGuiCol_DockingEmptyBg, kDeep);
+    set(ImGuiCol_TableHeaderBg, kField);
+    set(ImGuiCol_TableBorderStrong, kLine);
+    set(ImGuiCol_TableBorderLight, kGrid);
+    set(ImGuiCol_TableRowBg, Rgb(0, 0, 0, 0));
+    set(ImGuiCol_TableRowBgAlt, Rgb(236, 236, 240, 6));
+    set(ImGuiCol_TextLink, kAccent);
+    set(ImGuiCol_TextSelectedBg, Rgb(255, 111, 145, 70));
+    set(ImGuiCol_TreeLines, kLine);
+    set(ImGuiCol_DragDropTarget, kAccent);
+    set(ImGuiCol_NavCursor, kAccent);
+    set(ImGuiCol_NavWindowingDimBg, Rgb(0, 0, 0, 120));
+    set(ImGuiCol_ModalWindowDimBg, Rgb(0, 0, 0, 120));
 }
 
 } // namespace
@@ -783,7 +910,7 @@ int main(int argc, char** argv) {
                 const float sy = io.DisplaySize.y > 0 ? h / io.DisplaySize.y : 1.0f;
                 glViewport(0, 0, w, h);
                 glDisable(GL_SCISSOR_TEST);
-                glClearColor(0.10f, 0.10f, 0.12f, 1.0f);
+                glClearColor(15 / 255.0f, 15 / 255.0f, 18 / 255.0f, 1.0f); // theme::kDeep
                 glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
                 const int vx = static_cast<int>(app.viewX * sx);
                 const int vw = static_cast<int>(app.viewW * sx);
@@ -798,6 +925,16 @@ int main(int argc, char** argv) {
                     viewport.Render(app, static_cast<GLuint>(dst), vx, vy, vw, vh, app.quality.msaa,
                                     app.quality.renderScale, shadow);
                     gpuTimer.End();
+                    if (!app.saveImagePath.empty()) {
+                        std::string error;
+                        if (SaveViewImage(app, std::max(vw, 1), std::max(vh, 1), &error))
+                            SetStatus(app, "Saved image " + app.saveImagePath);
+                        else
+                            ShowError(app, "Cannot save the image: " + error);
+                        app.saveImagePath.clear();
+                        glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(dst));
+                        glViewport(0, 0, w, h);
+                    }
                     perf::Info().shadowSize = app.renderer->ShadowMapSize();
                 }
                 std::optional<perf::Scope> presentTimer(std::in_place, perf::Section::Present);

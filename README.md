@@ -85,7 +85,14 @@ Models that bring their own toon textures are not affected.
   bones in the view, rotate / move them with the gizmo, Ctrl + drag or numeric
   fields, register keys (Enter), move / delete keys in the timeline, edit
   interpolation curves, undo / redo, save model or camera motion as VMD
-- Drag and drop, open dialog, free camera or VMD camera
+- Drag and drop, open dialog, File > Open recent (last 10 files), free camera
+  or VMD camera
+- Outline thickness (View > Edge thickness or the Scene panel, 0 to 3x, also
+  used by video export) and a viewport background colour, both remembered
+- Save image (File > Save image, F12): the 3D view without the editor
+  overlays, 2x supersampled, as a PNG in `~/Pictures/FuwaFuwaDance`
+- Loop range: I / O (or In / Out in the timeline) set where the loop starts
+  and ends; pressing again at the same frame clears the point
 - Texture paths written on Windows (backslashes, wrong letter case) resolve
 
 ## Build from source
@@ -131,8 +138,10 @@ Press F1 in the window for the full list.
 | Right or middle drag, Shift + left drag | pan |
 | Wheel | zoom |
 | Click a bone dot | select the bone |
+| Click empty space | deselect the bone (its gizmo goes away) |
 | Drag a gizmo ring / arrow | rotate around X, Y, Z or the view (white ring) / move along an axis |
 | X | gizmo local / global axes |
+| T | show / hide the gizmo, keeping the selection (also View > Gizmo) |
 | Ctrl + left / right drag | free-rotate / move the selected bone |
 | Enter | register changed bones, morphs and camera as keys |
 | Ctrl+Enter | register the current view as a camera key |
@@ -151,6 +160,8 @@ Press F1 in the window for the full list.
 | C | VMD camera on/off |
 | R | reset view |
 | P / E / G / H / L | physics / edges / ground shadow / grid / loop |
+| I / O | loop range start / end at this frame |
+| F12 | save the 3D view as a PNG |
 | F11 | fullscreen |
 | F3 | performance overlay |
 

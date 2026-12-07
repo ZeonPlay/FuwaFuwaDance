@@ -27,6 +27,7 @@ struct ViewCamera {
 
 struct RenderOptions {
     bool edges = true;
+    float edgeScale = 1.0f; // multiplies every material's edge size (0 to 3)
     bool groundShadow = true;
     bool grid = true;
     bool selfShadow = true;

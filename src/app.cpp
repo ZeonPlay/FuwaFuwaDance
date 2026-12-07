@@ -5,8 +5,13 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <filesystem>
 
 #include <glm/gtc/matrix_transform.hpp>
+#include <imgui.h>
+#include <imgui_internal.h>
 
 #include "diag.hpp"
 #include "fs.hpp"
@@ -60,6 +65,40 @@ void SetPhysicsEngine(App& app, PhysicsEngine engine) {
     for (auto& m : app.models)
         m->RebuildPhysics(static_cast<float>(app.frame));
     diag::Write("physics engine: %s", PhysicsEngineName(engine));
+}
+
+void AddRecentFile(App& app, const std::string& path) {
+    std::error_code ec;
+    std::string full = std::filesystem::absolute(path, ec).lexically_normal().string();
+    if (ec)
+        full = path;
+    auto& list = app.recentFiles;
+    list.erase(std::remove(list.begin(), list.end(), full), list.end());
+    list.insert(list.begin(), full);
+    if (list.size() > kMaxRecent)
+        list.resize(kMaxRecent);
+    if (ImGui::GetCurrentContext()) // files given on the command line load before the UI exists
+        ImGui::MarkIniSettingsDirty();
+}
+
+void RequestViewImage(App& app) {
+    std::filesystem::path dir;
+    if (const char* pictures = SDL_GetUserFolder(SDL_FOLDER_PICTURES))
+        dir = pictures;
+    else if (const char* home = std::getenv("HOME"))
+        dir = home;
+    dir /= "FuwaFuwaDance";
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    char name[64];
+    const std::time_t now = std::time(nullptr);
+    std::tm tm{};
+    localtime_r(&now, &tm);
+    std::strftime(name, sizeof name, "fuwafuwadance-%Y%m%d-%H%M%S", &tm);
+    std::filesystem::path file = dir / (std::string(name) + ".png");
+    for (int n = 2; std::filesystem::exists(file, ec); ++n) // two in one second
+        file = dir / (std::string(name) + "-" + std::to_string(n) + ".png");
+    app.saveImagePath = file.string();
 }
 
 void Seek(App& app, double frame) {
@@ -117,12 +156,15 @@ void Tick(App& app, double dt) {
         } else {
             target = app.playStartFrame + (NowSeconds() - app.playStartWall) * kFps;
         }
-        const double last = LastFrame(app);
+        double last = LastFrame(app);
+        const double loopIn = app.loopIn >= 0 ? app.loopIn : 0.0;
+        if (app.loop && app.loopOut > loopIn)
+            last = app.loopOut;
         if (target >= last) {
-            if (app.loop && last > 0) {
-                Seek(app, 0);
+            if (app.loop && last > loopIn) {
+                Seek(app, loopIn);
                 SetPlaying(app, true);
-                target = 0;
+                target = loopIn;
             } else {
                 target = last;
                 SetPlaying(app, false);
@@ -217,6 +259,7 @@ void LoadFile(App& app, const std::string& path, bool interactive) {
         } else {
             throw std::runtime_error("unsupported file type " + ext);
         }
+        AddRecentFile(app, path);
     } catch (const std::exception& e) {
         const std::string msg = FileNameOf(path) + ": " + e.what();
         if (interactive)

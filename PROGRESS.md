@@ -60,7 +60,16 @@ Last updated: 2026-12-07 (v0.1.1: own toons, Bullet 3 engine, motion retargeting
      `-DCMAKE_CXX_FLAGS="-O2 -flto=auto" -DCMAKE_EXE_LINKER_FLAGS=-flto=auto`.
   8. **NEXT:** step 3 of retargeting = leg IK added at load for models
      without IK (asked for after steps 1-2; the user tests v0.1.1 first).
-  9. Then the feature ideas under "Not done yet".
+  9. 2026-12-07, user: "bikin agar gizmo nya bisa di unselect biar ga
+     halangin pandangan": a plain left click on empty viewport space (no
+     bone dot within 12 px, no drag, no Ctrl/Shift) deselects the bone;
+     T / View > Gizmo hides the gizmo but keeps the selection (saved in
+     imgui.ini as `Gizmo=`). Esc and Edit > Deselect still work. Verified
+     offscreen (select 左腕, click empty, press T). Uncommitted.
+  11. 2026-12-07, user: "atur agar bisa mengatur ketebalan edges, sekalian
+     kasih fitur QoL ..., /unslop ini tampilan front end nya ubah". Done,
+     uncommitted (see "Edge thickness, QoL and the new look").
+  10. Then the feature ideas under "Not done yet".
 
 ### Toon task (done 2026-12-07)
 
@@ -643,6 +652,35 @@ Plan agreed: 1 bone map, 2 rest pose, 3 leg IK (not started).
   the gizmo on a mapped bone edits the MMD-local pose, so it may not turn
   exactly around the drawn axes when rest != identity.
 
+## Edge thickness, QoL and the new look (2026-12-07)
+
+- `RenderOptions::edgeScale` (0-3) multiplies every material's edge size;
+  0 skips the edge pass. View > Edge thickness and a slider next to Edges in
+  the Scene panel. Saved in imgui.ini (`EdgeScale=`). Game models (Ye,
+  Oguri, Rickey) have no edges at all, so test it on Miyu or 锁暝.
+- Open recent: `App::recentFiles` (absolute, newest first, 10), filled by a
+  successful `LoadFile`, `Recent=` lines in imgui.ini, Clear list item.
+- Background colour: the Scene panel picker (+ White) is now saved
+  (`Background=r,g,b`).
+- Save image (F12 / File): `RequestViewImage` picks
+  `SDL_GetUserFolder(PICTURES)/FuwaFuwaDance/fuwafuwadance-<time>.png`; the
+  main loop then calls `SaveViewImage` (main.cpp): offscreen `Target` at 2x
+  the view size, box-filtered down, `SDL_SavePNG`. No overlays.
+- Loop range: `App::loopIn / loopOut` (-1 unset), `SetLoopPoint` (ui.cpp),
+  keys I / O, timeline In / Out (a `*` when set), coral band on the ruler.
+  `Tick` wraps at loopOut to loopIn when Loop is on. Not saved in projects.
+- Look (unslop pass, approved direction: "stage control booth"): palette and
+  sizes in `src/theme.hpp` (graphite ramp, one coral accent #ff6f91, axis
+  and status colours toned); `Style()` in main.cpp rewritten on a 4 px grid
+  (controls 24 px, radius 6, popups 8, hairline borders); fonts 15 px body,
+  13 px meta via `style.FontScaleDpi` so HiDPI still scales. Coral only on
+  Play, Register (when something changed), Apply/Export, selection,
+  playhead and selected keys (`PrimaryButton`). Timeline: neutral key
+  diamonds sized by zoom, label-free scroll bar (was "frame 0").
+  unslop by Damir Sokolovsky (@heydamir), CC BY 4.0.
+- Offscreen runs never write imgui.ini (`IniFilename = nullptr`), so tests
+  do not touch the user's settings.
+
 ## Not done yet (ideas the user saw)
 
 Compressed `.x`; light and self-shadow keys; IK on/off and
@@ -662,7 +700,7 @@ FFD_DUMP_BONE=左ひじ fuwafuwadance ... --ui-snapshot out.png
 
 - `FFD_UI_SCRIPT`: `FRAME op args` separated by `;`. The ops are
   `move x y`, `down b`, `up b` (1 left, 2 middle, 3 right) and
-  `key NAME` with NAME = a letter, `return`, `delete` or `space`, optionally
+  `key NAME` with NAME = a letter, `return`, `delete`, `space`, `escape` or `f12`, optionally
   `ctrl+` in front (e.g. `ctrl+s`, `ctrl+return`). The snapshot is taken 3 UI
   frames after the last event (add dummy `move` events to run longer).
 - `FFD_DUMP_FRAME=1` prints `frame <ui frame> <app.frame> playing|stopped`

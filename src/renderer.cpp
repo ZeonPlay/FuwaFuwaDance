@@ -1268,7 +1268,7 @@ void Renderer::DrawModel(const ModelInstance& instance) {
     glActiveTexture(GL_TEXTURE0);
 
     // ---- edges: expanded back faces ----------------------------------------
-    if (options_.edges) {
+    if (options_.edges && options_.edgeScale > 0.0f) {
         glUseProgram(edgeProgram_);
         glUniformMatrix4fv(U(edgeProgram_, "uViewProj"), 1, GL_FALSE,
                            glm::value_ptr(viewProjection_));
@@ -1288,7 +1288,7 @@ void Renderer::DrawModel(const ModelInstance& instance) {
             if (!(mat.flags & kMatEdge) || s.edgeSize <= 0.0f || s.edgeColor.a <= 0.0f ||
                 s.diffuse.a <= 0.0f || mat.indexCount == 0)
                 continue;
-            glUniform1f(uEdgeSize, s.edgeSize);
+            glUniform1f(uEdgeSize, s.edgeSize * options_.edgeScale);
             glUniform4fv(uColor, 1, glm::value_ptr(s.edgeColor));
             DrawElements(mat.indexCount, first);
         }

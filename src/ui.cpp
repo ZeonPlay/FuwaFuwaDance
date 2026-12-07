@@ -21,12 +21,25 @@
 #include "imgui_internal.h"
 
 #include "app.hpp"
+#include "theme.hpp"
 #include "diag.hpp"
 #include "fs.hpp"
 #include "perf.hpp"
 
 namespace mds {
 namespace {
+
+// The one filled, coral button of a group: the action that matters there
+// (play, register, export, apply).  Everything else is a quiet button.
+bool PrimaryButton(const char* label, ImVec2 size = ImVec2(0, 0)) {
+    ImGui::PushStyleColor(ImGuiCol_Button, theme::Vec(theme::kAccent));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::Vec(theme::kAccentHover));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::Vec(theme::kAccentPress));
+    ImGui::PushStyleColor(ImGuiCol_Text, theme::Vec(theme::kOnAccent));
+    const bool pressed = ImGui::Button(label, size);
+    ImGui::PopStyleColor(4);
+    return pressed;
+}
 
 const char* kHelpText =
     "Files: drop PMX/PMD, accessories (.x / .vac), VMD, PMM and music onto the window or use File > Open.\n"
@@ -38,6 +51,8 @@ const char* kHelpText =
     "  Right / middle drag, Shift+left drag  pan\n"
     "  Wheel                 zoom\n"
     "  Click a bone dot      select bone\n"
+    "  Click empty space     deselect bone (hides its gizmo)\n"
+    "  T                     show / hide the gizmo (keeps the selection)\n"
     "  Drag a gizmo ring     rotate the selected bone (X/Y/Z, white: view)\n"
     "  Drag a gizmo arrow    move the selected bone\n"
     "  X                     gizmo local / global axes\n"
@@ -71,6 +86,8 @@ const char* kHelpText =
     "  Num 1 / 3 / 7    front / right side / top view (Ctrl: opposite)\n"
     "  Ctrl+Q       quit\n"
     "  C camera, R reset view, P physics, E edges, G shadow, H grid, L loop\n"
+    "  I / O        loop range start / end at this frame (again: clear)\n"
+    "  F12          save the 3D view as a PNG (Pictures/FuwaFuwaDance)\n"
     "  F11          fullscreen\n\n"
     "Pose and camera changes that are not registered are dropped when the\n"
     "frame moves, just like MikuMikuDance.";
@@ -679,6 +696,25 @@ void DrawMenuBar(App& app) {
     if (ImGui::BeginMenu("File")) {
         if (ImGui::MenuItem("Open...", "Ctrl+O"))
             OpenFileDialog(app);
+        if (ImGui::BeginMenu("Open recent", !app.recentFiles.empty())) {
+            std::string open;
+            for (const std::string& path : app.recentFiles) {
+                std::error_code ec;
+                const bool exists = std::filesystem::exists(path, ec);
+                if (ImGui::MenuItem(FileNameOf(path).c_str(), nullptr, false, exists))
+                    open = path;
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                    ImGui::SetTooltip("%s%s", path.c_str(), exists ? "" : "\n(missing)");
+            }
+            ImGui::Separator();
+            if (ImGui::MenuItem("Clear list")) {
+                app.recentFiles.clear();
+                ImGui::MarkIniSettingsDirty();
+            }
+            ImGui::EndMenu();
+            if (!open.empty())
+                LoadFile(app, open, true); // after the loop: it reorders the list
+        }
         ImGui::Separator();
         if (ImGui::MenuItem("Save project", "Ctrl+S"))
             SaveProjectOrAsk(app);
@@ -690,6 +726,10 @@ void DrawMenuBar(App& app) {
         if (ImGui::MenuItem("Save camera motion...", nullptr, false, !app.cameraMotion.camera.empty()))
             SaveMotionDialog(app, -1);
         ImGui::Separator();
+        if (ImGui::MenuItem("Save image", "F12", false, !app.models.empty() || !app.accessories.empty()))
+            RequestViewImage(app);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Saves the 3D view as a PNG in Pictures/FuwaFuwaDance");
         if (ImGui::MenuItem("Export video...", "Ctrl+E"))
             OpenExport(app);
         ImGui::Separator();
@@ -769,10 +809,17 @@ void DrawMenuBar(App& app) {
             ImGui::EndMenu();
         }
         ImGui::MenuItem("Edges", "E", &app.options.edges);
+        ImGui::SetNextItemWidth(160);
+        if (ImGui::SliderFloat("Edge thickness", &app.options.edgeScale, 0.0f, 3.0f, "%.2fx"))
+            ImGui::MarkIniSettingsDirty();
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Multiplies every material's outline (also in video export).\nCtrl+click to type a value.");
         ImGui::MenuItem("Ground shadow", "G", &app.options.groundShadow);
         ImGui::MenuItem("Grid", "H", &app.options.grid);
         ImGui::MenuItem("Self shadow", nullptr, &app.options.selfShadow);
         ImGui::MenuItem("Bones", nullptr, &app.showBones);
+        if (ImGui::MenuItem("Gizmo", "T", &app.showGizmo))
+            ImGui::MarkIniSettingsDirty();
         ImGui::MenuItem("Motion camera", "C", &app.motionCamera, !app.cameraMotion.camera.empty());
         ImGui::MenuItem("Loop", "L", &app.loop);
         ImGui::Separator();
@@ -819,6 +866,27 @@ void DrawMenuBar(App& app) {
     ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::CalcTextSize(info).x - 16);
     ImGui::TextDisabled("%s", info);
     ImGui::EndMainMenuBar();
+}
+
+// I / O and the timeline's In / Out buttons: the loop range.  Setting a
+// point turns looping on; setting it again at the same frame clears it.
+void SetLoopPoint(App& app, bool in) {
+    const int f = static_cast<int>(CurrentIntFrame(app));
+    int& point = in ? app.loopIn : app.loopOut;
+    if (point == f) {
+        point = -1;
+    } else {
+        point = f;
+        int& other = in ? app.loopOut : app.loopIn;
+        if (other >= 0 && app.loopOut >= 0 && app.loopIn >= 0 && app.loopOut <= app.loopIn)
+            other = -1; // an end before the start: keep only the new point
+        app.loop = true;
+    }
+    if (app.loopIn < 0 && app.loopOut < 0)
+        SetStatus(app, "Loop range cleared");
+    else
+        SetStatus(app, "Loop from frame " + std::to_string(std::max(app.loopIn, 0)) + " to " +
+                           (app.loopOut >= 0 ? std::to_string(app.loopOut) : std::string("the end")));
 }
 
 void HandleShortcuts(App& app) {
@@ -906,6 +974,17 @@ void HandleShortcuts(App& app) {
     }
     if (ImGui::IsKeyPressed(ImGuiKey_X, false))
         State().gizmoLocal = !State().gizmoLocal;
+    if (ImGui::IsKeyChordPressed(ImGuiKey_F12))
+        RequestViewImage(app);
+    if (ImGui::IsKeyChordPressed(ImGuiKey_I))
+        SetLoopPoint(app, true);
+    if (ImGui::IsKeyChordPressed(ImGuiKey_O))
+        SetLoopPoint(app, false);
+    if (ImGui::IsKeyChordPressed(ImGuiKey_T)) {
+        app.showGizmo = !app.showGizmo;
+        ImGui::MarkIniSettingsDirty();
+        SetStatus(app, app.showGizmo ? "Gizmo shown" : "Gizmo hidden (T to show)");
+    }
     if (ImGui::IsKeyPressed(ImGuiKey_C, false))
         app.motionCamera = !app.motionCamera;
     if (ImGui::IsKeyPressed(ImGuiKey_R, false))
@@ -1105,7 +1184,7 @@ void DrawAccessoryList(App& app) {
         }
     }
     if (a.edited)
-        ImGui::TextColored(ImVec4(1, 0.7f, 0.2f, 1), "Changed (Enter: register at frame %u)", f);
+        ImGui::TextColored(theme::Vec(theme::kChanged), "Changed (Enter: register at frame %u)", f);
     else if (a.keys.size() >= 2)
         ImGui::TextDisabled("%zu keys", a.keys.size());
     else
@@ -1150,7 +1229,7 @@ void DrawCameraFitHint(App& app) {
     }
     if (ui.fitHintDismissed || std::fabs(ui.fitHintScale - 1.0f) < 0.08f)
         return;
-    ImGui::TextColored(ImVec4(1, 0.7f, 0.2f, 1), "Camera looks made for a %s model (x%.2f)",
+    ImGui::TextColored(theme::Vec(theme::kChanged), "Camera looks made for a %s model (x%.2f)",
                        ui.fitHintScale < 1 ? "taller" : "shorter", ui.fitHintScale);
     if (ImGui::SmallButton("Fit now..."))
         OpenCameraFit(app);
@@ -1233,9 +1312,9 @@ void DrawCameraFit(App& app) {
     ImGui::Checkbox("Preview", &fit.preview);
     ImGui::SetItemTooltip("Shows the fitted camera in the view (play to check it); untick to compare");
     if (app.cameraEdited)
-        ImGui::TextColored(ImVec4(1, 0.7f, 0.2f, 1), "The view was moved: change the frame to see the camera.");
+        ImGui::TextColored(theme::Vec(theme::kChanged), "The view was moved: change the frame to see the camera.");
     ImGui::Spacing();
-    if (ImGui::Button("Apply", ImVec2(100, 0))) {
+    if (PrimaryButton("Apply", ImVec2(100, 0))) {
         ApplyCameraFit(app);
         open = false;
     }
@@ -1314,7 +1393,7 @@ void DrawScene(App& app) {
             int mapped = 0;
             for (int k : r->source)
                 mapped += k >= 0 ? 1 : 0;
-            ImGui::TextColored(ImVec4(0.55f, 0.8f, 1, 1), "Bone map: %s (%d bones)", r->mapName.c_str(), mapped);
+            ImGui::TextColored(theme::Vec(theme::kText2), "Bone map: %s (%d bones)", r->mapName.c_str(), mapped);
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("This model has no standard MMD bones. Motions are played on it\n"
                                   "through a bone map; its keys use the MMD names.");
@@ -1334,7 +1413,7 @@ void DrawScene(App& app) {
         }
     }
     if (!app.pendingMotions.empty())
-        ImGui::TextColored(ImVec4(1, 0.7f, 0.2f, 1), "%zu motion(s) wait for a model",
+        ImGui::TextColored(theme::Vec(theme::kChanged), "%zu motion(s) wait for a model",
                            app.pendingMotions.size());
 
     DrawAccessoryList(app);
@@ -1397,7 +1476,7 @@ void DrawScene(App& app) {
     if (ImGui::SmallButton("Reset view"))
         ResetView(app);
     if (app.cameraEdited) {
-        ImGui::TextColored(ImVec4(1, 0.7f, 0.2f, 1), "View changed (Enter: register)");
+        ImGui::TextColored(theme::Vec(theme::kChanged), "View changed (Enter: register)");
         ImGui::SameLine();
         if (ImGui::SmallButton("Revert##cam"))
             app.cameraEdited = false;
@@ -1420,13 +1499,24 @@ void DrawScene(App& app) {
     ImGui::Checkbox("Bones", &app.showBones);
     ImGui::Checkbox("Edges", &app.options.edges);
     ImGui::SameLine();
+    ImGui::SetNextItemWidth(-1);
+    ImGui::BeginDisabled(!app.options.edges);
+    if (ImGui::SliderFloat("##edgescale", &app.options.edgeScale, 0.0f, 3.0f, "thickness %.2fx"))
+        ImGui::MarkIniSettingsDirty();
+    ImGui::EndDisabled();
     ImGui::Checkbox("Shadow", &app.options.groundShadow);
     ImGui::SameLine();
     ImGui::Checkbox("Grid", &app.options.grid);
     ImGui::Checkbox("Self shadow", &app.options.selfShadow);
     ImGui::ColorEdit3("Light", &app.options.lightColor.x, ImGuiColorEditFlags_NoInputs);
     ImGui::SameLine();
-    ImGui::ColorEdit3("Background", &app.options.background.x, ImGuiColorEditFlags_NoInputs);
+    if (ImGui::ColorEdit3("Background", &app.options.background.x, ImGuiColorEditFlags_NoInputs))
+        ImGui::MarkIniSettingsDirty();
+    ImGui::SameLine();
+    if (ImGui::SmallButton("White")) {
+        app.options.background = glm::vec3(1.0f);
+        ImGui::MarkIniSettingsDirty();
+    }
     ImGui::SetNextItemWidth(-90);
     ImGui::DragFloat3("Light dir", &app.options.lightDirection.x, 0.01f, -1.0f, 1.0f, "%.2f");
     if (ImGui::SmallButton("Default light")) {
@@ -1478,7 +1568,7 @@ void BoneTreeNode(App& app, ModelInstance& inst, int bone, const std::set<int>& 
         label += " *";
     const bool overridden = inst.HasBoneOverride(bone);
     if (overridden)
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.75f, 0.3f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_Text, theme::Vec(theme::kChanged));
     const bool open = ImGui::TreeNodeEx(reinterpret_cast<void*>(static_cast<intptr_t>(bone + 1)),
                                         flags, "%s", label.c_str());
     if (overridden)
@@ -1592,9 +1682,9 @@ void DrawInspector(App& app) {
     const bool keyHere = HasKeyAt(frames, f);
     const bool overridden = inst->HasBoneOverride(bone);
     if (overridden)
-        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "Changed (not registered)");
+        ImGui::TextColored(theme::Vec(theme::kChanged), "Changed (not registered)");
     else if (keyHere)
-        ImGui::TextColored(ImVec4(0.5f, 0.8f, 1.0f, 1.0f), "Key at frame %u", f);
+        ImGui::TextColored(theme::Vec(theme::kText2), "Key at frame %u", f);
     else
         ImGui::TextDisabled("%zu key(s) on this bone", frames.size());
 
@@ -1702,7 +1792,7 @@ void DrawMorphs(App& app) {
             const bool over = inst->HasMorphOverride(idx);
             const bool keyHere = HasKeyAt(inst->MorphKeyFrames(idx), f);
             if (over)
-                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.75f, 0.3f, 1.0f));
+                ImGui::PushStyleColor(ImGuiCol_Text, theme::Vec(theme::kChanged));
             ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
             if (ImGui::SliderFloat("##w", &w, 0.0f, 1.0f, "%.2f"))
                 inst->SetMorphOverride(idx, w);
@@ -1762,14 +1852,14 @@ struct TlRow {
 std::vector<TlRow> BuildTimelineRows(App& app) {
     std::vector<TlRow> rows;
     {
-        TlRow cam{RowKind::Camera, -1, "Camera", {}, IM_COL32(120, 200, 120, 255)};
+        TlRow cam{RowKind::Camera, -1, "Camera", {}, theme::kText2};
         for (const auto& k : app.cameraMotion.camera)
             cam.frames.push_back(k.frame);
         rows.push_back(std::move(cam));
     }
     for (std::size_t i = 0; i < app.accessories.size(); ++i) {
         const Accessory& a = *app.accessories[i];
-        TlRow r{RowKind::Accessory, static_cast<int>(i), a.name, {}, IM_COL32(240, 170, 90, 255)};
+        TlRow r{RowKind::Accessory, static_cast<int>(i), a.name, {}, theme::kText2};
         for (const auto& k : a.keys)
             r.frames.push_back(k.frame);
         rows.push_back(std::move(r));
@@ -1779,7 +1869,7 @@ std::vector<TlRow> BuildTimelineRows(App& app) {
         return rows;
     const Model& m = inst->GetModel();
     const Motion& mo = inst->GetMotion();
-    TlRow sum{RowKind::Summary, -1, m.name, {}, IM_COL32(190, 190, 190, 255)};
+    TlRow sum{RowKind::Summary, -1, m.name, {}, theme::kText2};
     for (const auto& [name, keys] : mo.bones)
         for (const auto& k : keys)
             sum.frames.push_back(k.frame);
@@ -1795,7 +1885,7 @@ std::vector<TlRow> BuildTimelineRows(App& app) {
         const bool keyed = it != mo.bones.end() && !it->second.empty();
         if (!keyed && b != app.selectedBone)
             continue;
-        TlRow r{RowKind::Bone, b, BoneLabel(m, b), {}, IM_COL32(110, 170, 255, 255)};
+        TlRow r{RowKind::Bone, b, BoneLabel(m, b), {}, theme::kText2};
         if (keyed)
             for (const auto& k : it->second)
                 r.frames.push_back(k.frame);
@@ -1807,7 +1897,7 @@ std::vector<TlRow> BuildTimelineRows(App& app) {
         const bool keyed = it != mo.morphs.end() && !it->second.empty();
         if (!keyed && mi != app.selectedMorph)
             continue;
-        TlRow r{RowKind::Morph, mi, m.morphs[i].name, {}, IM_COL32(255, 150, 200, 255)};
+        TlRow r{RowKind::Morph, mi, m.morphs[i].name, {}, theme::kText2};
         if (keyed)
             for (const auto& k : it->second)
                 r.frames.push_back(k.frame);
@@ -1833,7 +1923,7 @@ void DrawTimeline(App& app) {
         Seek(app, std::floor(app.frame) - 1);
     }
     ImGui::SameLine();
-    if (ImGui::Button(app.playing ? "Pause" : "Play", ImVec2(60, 0)))
+    if (PrimaryButton(app.playing ? "Pause" : "Play", ImVec2(64, 0)))
         SetPlaying(app, !app.playing);
     ImGui::SameLine();
     if (ImGui::Button(">")) {
@@ -1857,6 +1947,20 @@ void DrawTimeline(App& app) {
     ImGui::SameLine();
     ImGui::Checkbox("Loop", &app.loop);
     ImGui::SameLine();
+    if (ImGui::Button(app.loopIn >= 0 ? "In*" : "In"))
+        SetLoopPoint(app, true);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip(app.loopIn >= 0 ? "Loop starts at frame %d (I; again at that frame: clear)"
+                                          : "Start the loop at this frame (I)",
+                          app.loopIn);
+    ImGui::SameLine(0, 4);
+    if (ImGui::Button(app.loopOut >= 0 ? "Out*" : "Out"))
+        SetLoopPoint(app, false);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip(app.loopOut >= 0 ? "Loop ends at frame %d (O; again at that frame: clear)"
+                                           : "End the loop at this frame (O)",
+                          app.loopOut);
+    ImGui::SameLine();
     bool anyOverride = false;
     for (auto& m : app.models)
         anyOverride = anyOverride || m->HasOverrides();
@@ -1864,7 +1968,7 @@ void DrawTimeline(App& app) {
         anyOverride = anyOverride || a->edited;
     anyOverride = anyOverride || app.cameraEdited;
     ImGui::BeginDisabled(!anyOverride);
-    if (ImGui::Button("Register (Enter)"))
+    if (anyOverride ? PrimaryButton("Register (Enter)") : ImGui::Button("Register (Enter)"))
         RegisterAll(app);
     ImGui::EndDisabled();
     ImGui::SameLine();
@@ -1883,8 +1987,9 @@ void DrawTimeline(App& app) {
         Redo(app);
     ImGui::EndDisabled();
     if (!app.status.empty() && NowSeconds() - app.statusTime < 8.0) {
-        ImGui::SameLine();
-        ImGui::TextDisabled("%s", app.status.c_str());
+        ImGui::SameLine(0, 16);
+        ImGui::AlignTextToFramePadding();
+        theme::MetaText(theme::kText2, app.status.c_str());
     }
 
     if (ui.tlSelModel != app.selectedModel || ui.tlSelAccessories != app.accessories.size()) {
@@ -1898,7 +2003,7 @@ void DrawTimeline(App& app) {
     const float last = static_cast<float>(std::max(LastFrame(app), 30.0));
     if (ui.tlSpan <= 0)
         ui.tlSpan = std::min(last + 30.0f, 600.0f);
-    const float labelW = 170.0f, rulerH = 20.0f, rowH = 18.0f, scrollH = 16.0f;
+    const float labelW = 172.0f, rulerH = 24.0f, rowH = 20.0f, scrollH = 16.0f;
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
     const float width = std::max(ImGui::GetContentRegionAvail().x, labelW + 60);
     const float x0 = p0.x + labelW, x1 = p0.x + width;
@@ -1928,7 +2033,7 @@ void DrawTimeline(App& app) {
     if (rulerHovered && io.MouseWheel != 0)
         zoomAt(io.MousePos.x, io.MouseWheel);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(p0, ImVec2(x1, p0.y + rulerH), IM_COL32(36, 36, 42, 255));
+    dl->AddRectFilled(p0, ImVec2(x1, p0.y + rulerH), theme::kDeep);
     static const int kSteps[] = {1, 2, 5, 10, 15, 30, 60, 150, 300, 600, 1500, 3000, 6000};
     int step = kSteps[0];
     for (int s : kSteps) {
@@ -1937,18 +2042,31 @@ void DrawTimeline(App& app) {
             break;
     }
     dl->PushClipRect(ImVec2(x0, p0.y), ImVec2(x1, p0.y + rulerH), true);
+    // loop range: a quiet band with accent brackets at its ends
+    if (app.loopIn >= 0 || app.loopOut >= 0) {
+        const float a = toX(static_cast<float>(std::max(app.loopIn, 0)));
+        const float b = app.loopOut >= 0 ? toX(static_cast<float>(app.loopOut)) : toX(last);
+        dl->AddRectFilled(ImVec2(a, p0.y), ImVec2(b, p0.y + rulerH), theme::Rgb(255, 111, 145, app.loop ? 40 : 16));
+        if (app.loopIn >= 0)
+            dl->AddLine(ImVec2(a, p0.y), ImVec2(a, p0.y + rulerH), theme::kAccent, 2.0f);
+        if (app.loopOut >= 0)
+            dl->AddLine(ImVec2(b, p0.y), ImVec2(b, p0.y + rulerH), theme::kAccent, 2.0f);
+    }
+    ImGui::PushFont(nullptr, theme::kFontMeta);
+    const float metaY = p0.y + (rulerH - 6 - ImGui::GetFontSize()) * 0.5f;
     for (int t = std::max(0, static_cast<int>(std::floor(ui.tlStart / step)) * step);
          t <= ui.tlStart + ui.tlSpan; t += step) {
         const float x = toX(static_cast<float>(t));
-        dl->AddLine(ImVec2(x, p0.y + rulerH - 6), ImVec2(x, p0.y + rulerH), IM_COL32(150, 150, 150, 255));
+        dl->AddLine(ImVec2(x, p0.y + rulerH - 6), ImVec2(x, p0.y + rulerH), theme::kMuted);
         char buf[16];
         std::snprintf(buf, sizeof buf, "%d", t);
-        dl->AddText(ImVec2(x + 3, p0.y + 2), IM_COL32(170, 170, 170, 255), buf);
+        dl->AddText(ImVec2(x + 4, metaY), theme::kMuted, buf);
     }
     const float phx = toX(static_cast<float>(app.frame));
-    DrawDiamond(dl, ImVec2(phx, p0.y + rulerH - 7), 6, IM_COL32(255, 80, 80, 255), true);
+    DrawDiamond(dl, ImVec2(phx, p0.y + rulerH - 8), 6, theme::kAccent, true);
     dl->PopClipRect();
-    dl->AddText(ImVec2(p0.x + 6, p0.y + 2), IM_COL32(150, 150, 150, 255), "frame");
+    dl->AddText(ImVec2(p0.x + 8, metaY), theme::kMuted, "frame");
+    ImGui::PopFont();
 
     // ---- key rows (scrolls vertically) --------------------------------------
     const float rowsAvail = std::max(ImGui::GetContentRegionAvail().y - scrollH - 4, rowH * 2);
@@ -2112,23 +2230,23 @@ void DrawTimeline(App& app) {
         const bool selRow = (row.kind == RowKind::Bone && row.index == app.selectedBone) ||
                             (row.kind == RowKind::Morph && row.index == app.selectedMorph) ||
                             (row.kind == RowKind::Accessory && row.index == app.selectedAccessory);
-        ImU32 bg = r % 2 ? IM_COL32(38, 38, 44, 255) : IM_COL32(44, 44, 50, 255);
+        ImU32 bg = r % 2 ? theme::kPanel : theme::kField;
         if (selRow)
-            bg = IM_COL32(55, 70, 100, 255);
+            bg = theme::kRaised;
         kl->AddRectFilled(ImVec2(p0.x, y), ImVec2(x1, y + rowH - 1), bg);
         kl->PushClipRect(ImVec2(p0.x, y), ImVec2(x0 - 4, y + rowH), true);
         const float indent = row.kind == RowKind::Bone || row.kind == RowKind::Morph ? 16.0f : 6.0f;
-        const ImU32 textCol = row.kind == RowKind::Morph       ? IM_COL32(255, 190, 220, 255)
-                              : row.kind == RowKind::Accessory ? IM_COL32(245, 200, 140, 255)
-                                                               : IM_COL32(215, 215, 215, 255);
-        kl->AddText(ImVec2(p0.x + indent, y + 1), textCol, row.label.c_str());
+        const ImU32 textCol = row.kind == RowKind::Morph       ? theme::kText2
+                              : row.kind == RowKind::Accessory ? theme::kText
+                                                               : theme::kText;
+        kl->AddText(ImVec2(p0.x + indent, y + (rowH - ImGui::GetFontSize()) * 0.5f), textCol, row.label.c_str());
         kl->PopClipRect();
         kl->PushClipRect(ImVec2(x0, y), ImVec2(x1, y + rowH), true);
         // frame grid every `step`
         for (int t = std::max(0, static_cast<int>(std::floor(ui.tlStart / step)) * step);
              t <= ui.tlStart + ui.tlSpan; t += step) {
             const float x = toX(static_cast<float>(t));
-            kl->AddLine(ImVec2(x, y), ImVec2(x, y + rowH), IM_COL32(58, 58, 66, 255));
+            kl->AddLine(ImVec2(x, y), ImVec2(x, y + rowH), theme::kGrid);
         }
         for (std::uint32_t f : row.frames) {
             const float x = toX(static_cast<float>(f));
@@ -2137,13 +2255,15 @@ void DrawTimeline(App& app) {
             const bool sel = ui.tlSel.count({row.kind, row.index, f}) > 0;
             const ImVec2 c(x, y + rowH * 0.5f);
             if (sel) {
-                DrawDiamond(kl, c, 5.5f, IM_COL32(255, 220, 60, 255), true);
+                DrawDiamond(kl, c, 5.5f, theme::kAccent, true);
                 if (ui.tlDrag == 1 && ui.tlMoveDelta != 0) {
                     const float gx = toX(static_cast<float>(std::max<std::int64_t>(0, static_cast<std::int64_t>(f) + ui.tlMoveDelta)));
-                    DrawDiamond(kl, ImVec2(gx, c.y), 5.5f, IM_COL32(255, 220, 60, 255), false);
+                    DrawDiamond(kl, ImVec2(gx, c.y), 5.5f, theme::kAccent, false);
                 }
             } else {
-                DrawDiamond(kl, c, 4.5f, row.color, f == cur);
+                // small when keys sit close together, so a key per frame stays a row of
+                // diamonds instead of becoming a solid bar
+                DrawDiamond(kl, c, std::clamp(pxPerFrame * 0.42f, 2.5f, 4.5f), row.color, f == cur);
             }
         }
         kl->PopClipRect();
@@ -2153,28 +2273,28 @@ void DrawTimeline(App& app) {
     const float endX = toX(last);
     kl->AddRectFilled(ImVec2(endX, clipMin.y), ImVec2(x1, clipMax.y), IM_COL32(0, 0, 0, 50));
     const bool hotLine = nearPlayhead || ui.tlDrag == 4;
-    kl->AddLine(ImVec2(phx, clipMin.y), ImVec2(phx, clipMax.y), IM_COL32(255, 80, 80, 255), hotLine ? 3.5f : 2.0f);
+    kl->AddLine(ImVec2(phx, clipMin.y), ImVec2(phx, clipMax.y), theme::kAccent, hotLine ? 3.5f : 2.0f);
     if (ui.tlDrag == 2) {
         const bool moved = std::fabs(mp.x - ui.tlBoxStart.x) + std::fabs(mp.y - ui.tlBoxStart.y) > 4;
         if (moved) {
-            kl->AddRectFilled(ui.tlBoxStart, mp, IM_COL32(100, 150, 255, 40));
-            kl->AddRect(ui.tlBoxStart, mp, IM_COL32(100, 150, 255, 200));
+            kl->AddRectFilled(ui.tlBoxStart, mp, theme::Rgb(236, 236, 240, 16));
+            kl->AddRect(ui.tlBoxStart, mp, theme::Rgb(236, 236, 240, 90));
         }
     }
     if (ui.tlDrag == 1 && ui.tlMoveDelta != 0) {
         char buf[32];
         std::snprintf(buf, sizeof buf, "%+d", ui.tlMoveDelta);
-        kl->AddText(ImVec2(mp.x + 12, mp.y - 18), IM_COL32(255, 220, 60, 255), buf);
+        kl->AddText(ImVec2(mp.x + 12, mp.y - 18), theme::kAccent, buf);
     }
     kl->PopClipRect();
-    kl->AddLine(ImVec2(x0, clipMin.y), ImVec2(x0, clipMax.y), IM_COL32(80, 80, 90, 255));
+    kl->AddLine(ImVec2(x0, clipMin.y), ImVec2(x0, clipMax.y), theme::kLine);
     ImGui::EndChild();
 
     // ---- horizontal scroll bar ----------------------------------------------
     ImGui::SetNextItemWidth(width - 70);
     float start = ui.tlStart;
     const float maxStart = std::max(last + 30.0f - ui.tlSpan, 0.0f);
-    if (ImGui::SliderFloat("##tlscroll", &start, -5.0f, std::max(maxStart, start), "frame %.0f"))
+    if (ImGui::SliderFloat("##tlscroll", &start, -5.0f, std::max(maxStart, start), ""))
         ui.tlStart = start;
     ImGui::SameLine();
     if (ImGui::SmallButton("-"))
@@ -2291,22 +2411,22 @@ void DrawCurveEditor(App& app) {
     const ImVec2 o(p.x + pad, p.y + pad + size); // (0,0) bottom-left
     auto toScreen = [&](float x, float y) { return ImVec2(o.x + x / 127.0f * size, o.y - y / 127.0f * size); };
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(ImVec2(o.x, o.y - size), ImVec2(o.x + size, o.y), IM_COL32(30, 30, 36, 255));
+    dl->AddRectFilled(ImVec2(o.x, o.y - size), ImVec2(o.x + size, o.y), theme::kDeep);
     for (int i = 1; i < 4; ++i) {
         const float t = size * static_cast<float>(i) / 4.0f;
-        dl->AddLine(ImVec2(o.x + t, o.y - size), ImVec2(o.x + t, o.y), IM_COL32(55, 55, 62, 255));
-        dl->AddLine(ImVec2(o.x, o.y - t), ImVec2(o.x + size, o.y - t), IM_COL32(55, 55, 62, 255));
+        dl->AddLine(ImVec2(o.x + t, o.y - size), ImVec2(o.x + t, o.y), theme::kGrid);
+        dl->AddLine(ImVec2(o.x, o.y - t), ImVec2(o.x + size, o.y - t), theme::kGrid);
     }
-    dl->AddRect(ImVec2(o.x, o.y - size), ImVec2(o.x + size, o.y), IM_COL32(90, 90, 100, 255));
-    dl->AddLine(toScreen(0, 0), toScreen(127, 127), IM_COL32(70, 70, 80, 255));
+    dl->AddRect(ImVec2(o.x, o.y - size), ImVec2(o.x + size, o.y), theme::kLine);
+    dl->AddLine(toScreen(0, 0), toScreen(127, 127), theme::kGrid);
     const ImVec2 h1 = toScreen(c.x1, c.y1), h2 = toScreen(c.x2, c.y2);
-    dl->AddLine(toScreen(0, 0), h1, IM_COL32(255, 120, 120, 200), 1.5f);
-    dl->AddLine(toScreen(127, 127), h2, IM_COL32(120, 180, 255, 200), 1.5f);
-    dl->AddBezierCubic(toScreen(0, 0), h1, h2, toScreen(127, 127), IM_COL32(240, 240, 240, 255), 2.5f);
+    dl->AddLine(toScreen(0, 0), h1, theme::kAccent, 1.5f);
+    dl->AddLine(toScreen(127, 127), h2, theme::kText2, 1.5f);
+    dl->AddBezierCubic(toScreen(0, 0), h1, h2, toScreen(127, 127), theme::kText, 2.5f);
     // playhead position on the curve
     if (prevFrame < f && app.frame > prevFrame && app.frame < f) {
         const float t = static_cast<float>((app.frame - prevFrame) / (f - prevFrame));
-        dl->AddCircleFilled(toScreen(t * 127.0f, c.Evaluate(t) * 127.0f), 4, IM_COL32(255, 80, 80, 255));
+        dl->AddCircleFilled(toScreen(t * 127.0f, c.Evaluate(t) * 127.0f), 4, theme::kAccent);
     }
 
     const ImVec2 mp = ImGui::GetIO().MousePos;
@@ -2332,8 +2452,8 @@ void DrawCurveEditor(App& app) {
         ui.curveHandle = 0;
     }
     const float hr1 = ui.curveHandle == 1 ? 7.0f : 5.5f, hr2 = ui.curveHandle == 2 ? 7.0f : 5.5f;
-    dl->AddCircleFilled(h1, hr1, IM_COL32(255, 120, 120, 255));
-    dl->AddCircleFilled(h2, hr2, IM_COL32(120, 180, 255, 255));
+    dl->AddCircleFilled(h1, hr1, theme::kAccent);
+    dl->AddCircleFilled(h2, hr2, theme::kText2);
 
     // ---- numeric values and presets ----------------------------------------
     int v[4] = {c.x1, c.y1, c.x2, c.y2};
@@ -2438,18 +2558,18 @@ void DrawViewport(App& app) {
                 parent = m.bones[static_cast<std::size_t>(parent)].parent;
             ImVec2 pp;
             if (parent >= 0 && Project(vp, glm::vec3(nodes[static_cast<std::size_t>(parent)].global[3]), app, pp))
-                dl->AddLine(pp, p, IM_COL32(80, 120, 255, 150), 1.5f);
+                dl->AddLine(pp, p, theme::Rgb(76, 141, 255, 140), 1.5f);
             dots.push_back({static_cast<int>(i), p});
         }
         for (const auto& [bone, p] : dots) {
             const Bone& b = m.bones[static_cast<std::size_t>(bone)];
-            ImU32 col = (b.flags & kBoneIK) ? IM_COL32(255, 160, 40, 230)
-                        : (b.flags & kBoneTranslatable) ? IM_COL32(120, 220, 120, 230)
-                                                        : IM_COL32(90, 140, 255, 230);
+            ImU32 col = (b.flags & kBoneIK) ? theme::kChanged
+                        : (b.flags & kBoneTranslatable) ? theme::kGood
+                                                        : theme::kAxisZ;
             const bool sel = bone == app.selectedBone;
-            dl->AddCircleFilled(p, sel ? 6.0f : 3.5f, sel ? IM_COL32(255, 60, 60, 255) : col);
+            dl->AddCircleFilled(p, sel ? 6.0f : 3.5f, sel ? theme::kAccent : col);
             if (sel)
-                dl->AddText(ImVec2(p.x + 8, p.y - 8), IM_COL32(255, 60, 60, 255), b.name.c_str());
+                dl->AddText(ImVec2(p.x + 8, p.y - 8), theme::kAccent, b.name.c_str());
         }
     }
 
@@ -2468,7 +2588,7 @@ void DrawViewport(App& app) {
     ImVec2 gcs{};
     const int gbone = app.selectedBone;
     bool gizmoOn = inst && gbone >= 0 && gbone < static_cast<int>(inst->GetModel().bones.size()) &&
-                   inst->visible && !app.playing;
+                   inst->visible && !app.playing && app.showGizmo;
     if (gizmoOn) {
         const Bone& b = inst->GetModel().bones[static_cast<std::size_t>(gbone)];
         const bool canRotate = (b.flags & kBoneRotatable) != 0;
@@ -2487,8 +2607,8 @@ void DrawViewport(App& app) {
             }
             const glm::vec3 viewAxis = glm::normalize(glm::vec3(view[0][2], view[1][2], view[2][2]));
             const float cz = depth;
-            static const ImU32 kAxisColor[3] = {IM_COL32(235, 70, 70, 255), IM_COL32(80, 210, 80, 255),
-                                                IM_COL32(80, 130, 255, 255)};
+            static const ImU32 kAxisColor[3] = {theme::kAxisX, theme::kAxisY,
+                                                theme::kAxisZ};
             auto ring = [&](int id, glm::vec3 axis, float radius, ImU32 color) {
                 Shape s{id, axis, {}, {}, {}, color};
                 const glm::vec3 ref = std::fabs(axis.y) < 0.9f ? glm::vec3(0, 1, 0) : glm::vec3(1, 0, 0);
@@ -2508,7 +2628,7 @@ void DrawViewport(App& app) {
             if (canRotate) {
                 for (int i = 0; i < 3; ++i)
                     ring(i, axes[i], worldR, kAxisColor[i]);
-                ring(3, viewAxis, worldR * 1.18f, IM_COL32(210, 210, 210, 255));
+                ring(3, viewAxis, worldR * 1.18f, theme::Rgb(200, 200, 206));
             }
             if (canMove) {
                 for (int i = 0; i < 3; ++i) {
@@ -2564,7 +2684,7 @@ void DrawViewport(App& app) {
         for (int pass = 0; pass < 2; ++pass) {
             for (const Shape& s : shapes) {
                 const bool hot = s.id == (ui.dragButton >= 0 && ui.dragMode == 4 ? ui.gizmoActive : ui.gizmoHover);
-                const ImU32 col = hot ? IM_COL32(255, 220, 60, 255) : s.color;
+                const ImU32 col = hot ? theme::kAccent : s.color;
                 if (s.id >= 4) {
                     if (pass == 0)
                         continue;
@@ -2588,7 +2708,7 @@ void DrawViewport(App& app) {
         }
         dl->AddCircleFilled(gcs, 3.0f, IM_COL32(255, 255, 255, 220));
         const char* mode = ui.gizmoLocal ? "Local axes (X to switch)" : "Global axes (X to switch)";
-        dl->AddText(ImVec2(app.viewX + 10, app.viewY + app.viewH - 24), IM_COL32(120, 120, 120, 255), mode);
+        dl->AddText(ImVec2(app.viewX + 10, app.viewY + app.viewH - 24), theme::kMuted, mode);
     }
 
     // ---- status overlay ----------------------------------------------------
@@ -2596,7 +2716,7 @@ void DrawViewport(App& app) {
         const char* hint = "Drop a PMX / PMD model, .x accessory, VMD motion, PMM project or music here";
         const ImVec2 ts = ImGui::CalcTextSize(hint);
         dl->AddText(ImVec2(app.viewX + (app.viewW - ts.x) * 0.5f, app.viewY + app.viewH * 0.45f),
-                    IM_COL32(120, 120, 120, 255), hint);
+                    theme::kMuted, hint);
     }
     dl->PopClipRect();
 
@@ -2701,7 +2821,7 @@ void DrawViewport(App& app) {
                 }
             }
         } else {
-            if (!ui.dragMoved && ui.dragButton == 0 && ui.dragMode != 4 && !dots.empty()) {
+            if (!ui.dragMoved && ui.dragButton == 0 && ui.dragMode != 4) {
                 int best = -1;
                 float bestD = 12.0f * 12.0f;
                 for (const auto& [bone, p] : dots) {
@@ -2713,6 +2833,8 @@ void DrawViewport(App& app) {
                 }
                 if (best >= 0)
                     SelectBone(app, best);
+                else if (!io.KeyCtrl && !io.KeyShift)
+                    app.selectedBone = -1; // a click on empty space deselects
             }
             ui.dragButton = -1;
             ui.gizmoActive = -1;
@@ -2844,7 +2966,7 @@ void DrawExport(App& app) {
 
         ImGui::Separator();
         ImGui::BeginDisabled(s.path.empty());
-        if (ImGui::Button("Export", ImVec2(120, 0)))
+        if (PrimaryButton("Export", ImVec2(120, 0)))
             StartExport(app);
         ImGui::EndDisabled();
         ImGui::SameLine();
@@ -2938,6 +3060,15 @@ void RegisterSettings(App& app) {
             q.gpuSkinning = i != 0;
         else if (std::sscanf(line, "PerfOverlay=%d", &i) == 1)
             a.showPerf = i != 0;
+        else if (std::sscanf(line, "Gizmo=%d", &i) == 1)
+            a.showGizmo = i != 0;
+        else if (std::sscanf(line, "EdgeScale=%f", &f) == 1)
+            a.options.edgeScale = std::clamp(f, 0.0f, 3.0f);
+        else if (float r = 0, g = 0, b = 0; std::sscanf(line, "Background=%f,%f,%f", &r, &g, &b) == 3)
+            a.options.background = glm::clamp(glm::vec3(r, g, b), 0.0f, 1.0f);
+        else if (std::strncmp(line, "Recent=", 7) == 0 && line[7] && a.recentFiles.size() < kMaxRecent &&
+                 std::find(a.recentFiles.begin(), a.recentFiles.end(), line + 7) == a.recentFiles.end())
+            a.recentFiles.emplace_back(line + 7); // after the files opened on the command line
         else if (std::sscanf(line, "PhysicsEngine=%d", &i) == 1 && !a.physicsEngineFromCli)
             a.savedPhysicsEngine = i == 3 ? PhysicsEngine::Bullet3 : PhysicsEngine::Bullet275;
     };
@@ -2952,6 +3083,11 @@ void RegisterSettings(App& app) {
         buf->appendf("Preset=%d\nMsaa=%d\nRenderScale=%.2f\nShadowMap=%d\nPowerSaving=%d\nGpuSkinning=%d\nPerfOverlay=%d\n",
                      q.preset, q.msaa, q.renderScale, q.shadowMapSize, q.powerSaving ? 1 : 0,
                      q.gpuSkinning ? 1 : 0, a.showPerf ? 1 : 0);
+        buf->appendf("Gizmo=%d\n", a.showGizmo ? 1 : 0);
+        buf->appendf("EdgeScale=%.2f\nBackground=%.3f,%.3f,%.3f\n", a.options.edgeScale, a.options.background.r,
+                     a.options.background.g, a.options.background.b);
+        for (const std::string& path : a.recentFiles)
+            buf->appendf("Recent=%s\n", path.c_str());
         buf->appendf("PhysicsEngine=%d\n\n", a.savedPhysicsEngine == PhysicsEngine::Bullet3 ? 3 : 275);
     };
     ImGui::AddSettingsHandler(&h);

@@ -90,6 +90,11 @@ struct App {
     int selectedMorph = -1;
     int selectedAccessory = -1;
     bool showBones = true;
+    bool showGizmo = true; // rings / arrows on the selected bone (T)
+    std::vector<std::string> recentFiles; // newest first, at most kMaxRecent
+    std::string saveImagePath;            // set: the next frame saves the view as PNG
+    // Loop range (frames); -1 = not set: the loop runs from 0 / to the end.
+    int loopIn = -1, loopOut = -1;
     bool quit = false;
     bool showHelp = false;
     bool showPerf = false; // performance overlay (F3)
@@ -147,6 +152,10 @@ void ShowError(App& app, const std::string& message);
 void Seek(App& app, double frame);
 void SetPlaying(App& app, bool playing);
 void ResetAllPhysics(App& app);
+constexpr std::size_t kMaxRecent = 10;
+void AddRecentFile(App& app, const std::string& path);
+// Asks for the view to be saved as a PNG in the pictures folder.
+void RequestViewImage(App& app);
 // Switches every model (and later loads) to `engine`, re-seated at the
 // current frame.
 void SetPhysicsEngine(App& app, PhysicsEngine engine);
