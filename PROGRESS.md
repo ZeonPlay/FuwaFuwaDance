@@ -683,6 +683,13 @@ Plan agreed: 1 bone map, 2 rest pose, 3 leg IK (not started).
 - Offscreen runs never write imgui.ini (`IniFilename = nullptr`), so tests
   do not touch the user's settings.
 
+## About window (2026-12-07, released as v0.1.3)
+
+Help > About FuwaFuwaDance: the logo drawn with ImDrawList (`DrawLogo`,
+same geometry as data/fuwafuwadance.svg), version (FFD_VERSION), "by
+ZeonPlay", an "Open on GitHub" primary button (`SDL_OpenURL(kRepoUrl)`) and
+"Report an issue" (/issues).
+
 ## Not done yet (ideas the user saw)
 
 Compressed `.x`; light and self-shadow keys; IK on/off and

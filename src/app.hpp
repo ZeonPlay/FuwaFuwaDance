@@ -97,6 +97,7 @@ struct App {
     int loopIn = -1, loopOut = -1;
     bool quit = false;
     bool showHelp = false;
+    bool showAbout = false;
     bool showPerf = false; // performance overlay (F3)
     QualitySettings quality;
     bool resetLayout = false;

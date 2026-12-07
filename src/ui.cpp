@@ -853,6 +853,8 @@ void DrawMenuBar(App& app) {
     if (ImGui::BeginMenu("Help")) {
         if (ImGui::MenuItem("Controls", "F1"))
             app.showHelp = true;
+        if (ImGui::MenuItem("About FuwaFuwaDance"))
+            app.showAbout = true;
         ImGui::Separator();
         if (ImGui::MenuItem("Open log folder", nullptr, false, !diag::LogDirectory().empty()))
             SDL_OpenURL(("file://" + diag::LogDirectory()).c_str());
@@ -2985,6 +2987,73 @@ void DrawHelp(App& app) {
     ImGui::End();
 }
 
+constexpr const char* kRepoUrl = "https://github.com/ZeonPlay/FuwaFuwaDance";
+
+// The app icon (data/fuwafuwadance.svg) drawn with ImGui: a coral ribbon path
+// with three keyframe diamonds cut into it, on the ink tile.
+void DrawLogo(ImDrawList* dl, ImVec2 at, float size) {
+    const float k = size / 256.0f;
+    auto p = [&](float x, float y) { return ImVec2(at.x + x * k, at.y + y * k); };
+    const ImU32 ink = theme::Rgb(29, 25, 48);
+    dl->AddRectFilled(p(8, 8), p(248, 248), ink, 56 * k);
+    const float w = 24 * k;
+    dl->PathLineTo(p(46, 198));
+    dl->PathBezierCubicCurveTo(p(86, 192), p(116, 176), p(126, 148));
+    dl->PathBezierCubicCurveTo(p(136, 118), p(118, 88), p(94, 92));
+    dl->PathBezierCubicCurveTo(p(66, 97), p(64, 140), p(102, 150));
+    dl->PathBezierCubicCurveTo(p(146, 161), p(182, 118), p(212, 58));
+    dl->PathStroke(theme::kAccent, ImDrawFlags_None, w);
+    dl->AddCircleFilled(p(46, 198), w * 0.5f, theme::kAccent); // round caps
+    dl->AddCircleFilled(p(212, 58), w * 0.5f, theme::kAccent);
+    for (const ImVec2 c : {ImVec2(93.0f, 183.6f), ImVec2(85.1f, 95.3f), ImVec2(175.1f, 117.0f)})
+        DrawDiamond(dl, p(c.x, c.y), 7 * k, ink, true);
+}
+
+void DrawAbout(App& app) {
+    if (!app.showAbout)
+        return;
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * 0.5f),
+                            ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(420, 0), ImGuiCond_Appearing);
+    if (ImGui::Begin("About", &app.showAbout,
+                     ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize)) {
+        const float logo = 72.0f;
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        DrawLogo(ImGui::GetWindowDrawList(), at, logo);
+        ImGui::Dummy(ImVec2(logo, logo));
+        ImGui::SameLine(0, 16);
+        ImGui::BeginGroup();
+        ImGui::Dummy(ImVec2(0, 8));
+        ImGui::PushFont(nullptr, 22.0f);
+        ImGui::TextUnformatted("FuwaFuwaDance");
+        ImGui::PopFont();
+        theme::MetaText(theme::kText2, (std::string("Version ") + FFD_VERSION).c_str());
+        theme::MetaText(theme::kMuted, "by ZeonPlay");
+        ImGui::EndGroup();
+
+        ImGui::Dummy(ImVec2(0, 4));
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextUnformatted("A native Linux player and editor for MikuMikuDance models, motions and projects.");
+        ImGui::PopTextWrapPos();
+        ImGui::Dummy(ImVec2(0, 4));
+        theme::MetaText(theme::kMuted, "Free software. Third-party licenses: THIRD-PARTY-NOTICES.md");
+        ImGui::Dummy(ImVec2(0, 8));
+
+        if (PrimaryButton("Open on GitHub"))
+            SDL_OpenURL(kRepoUrl);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", kRepoUrl);
+        ImGui::SameLine();
+        if (ImGui::Button("Report an issue"))
+            SDL_OpenURL((std::string(kRepoUrl) + "/issues").c_str());
+        ImGui::SameLine();
+        if (ImGui::Button("Close"))
+            app.showAbout = false;
+    }
+    ImGui::End();
+}
+
 } // namespace
 
 void DrawUI(App& app) {
@@ -3016,6 +3085,7 @@ void DrawUI(App& app) {
     DrawCurveEditor(app);
     DrawCameraFit(app);
     DrawHelp(app);
+    DrawAbout(app);
 
     if (ImGuiDockNode* central = ImGui::DockBuilderGetCentralNode(dockId)) {
         app.viewX = central->Pos.x;
