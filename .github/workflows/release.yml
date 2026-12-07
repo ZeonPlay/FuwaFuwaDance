@@ -74,7 +74,9 @@ jobs:
           mkdir -p "$work"
           tar czf "$work/fuwafuwadance-$version.tar.gz" --exclude=./.git \
             --transform "s#^\.#FuwaFuwaDance-$version#" .
-          sed "s#^source=.*#source=(\"fuwafuwadance-$version.tar.gz\")#" packaging/arch/PKGBUILD > "$work/PKGBUILD"
+          # build from this checkout; the pinned sha256 is for GitHub's tag tarball
+          sed -e "s#^source=.*#source=(\"fuwafuwadance-$version.tar.gz\")#" \
+              -e "s#^sha256sums=.*#sha256sums=('SKIP')#" packaging/arch/PKGBUILD > "$work/PKGBUILD"
           chown -R builder "$work"
           cd "$work" && su builder -c "makepkg -f --nocheck"
           mkdir -p "$GITHUB_WORKSPACE/dist"
