@@ -14,7 +14,7 @@ clone of the upstream Win32/DirectX 9 reconstruction
 Notes below written before the move say `linux/...` and `../src/...` for the
 same places.
 
-Last updated: 2026-12-07 (renamed to FuwaFuwaDance, v0.1.0 released).
+Last updated: 2026-12-07 (own toon ramps after v0.1.0).
 
 ## Start here (next session)
 
@@ -39,63 +39,33 @@ Last updated: 2026-12-07 (renamed to FuwaFuwaDance, v0.1.0 released).
      entry, icon, .pmx/.pmd/.vmd/.pmm associations, KDE cache refreshed);
      the old `mikudancestudio` files were removed. Update it with
      `ninja -C build install` (build/ is configured for $HOME/.local).
-  4. **NEXT: our own toons, then refine them** (user, 2026-12-07: "kita pake
-     toon kita sendiri, lalu disempurnakan"). See "Toon task" below.
+  4. Done 2026-12-07: our own toons (see "Toon task" below). **NEXT:** ask
+     the user whether to release it as v0.1.1 (bump version, metainfo
+     `<release>`, PKGBUILD pkgver; tag; then `updpkgsums` + `.SRCINFO`
+     after the tag).
   5. Then the feature ideas under "Not done yet".
 
-### Toon task (start here)
+### Toon task (done 2026-12-07)
 
-Background: models may reference MMD's shared toon01..10 instead of their
-own. We never ship MMD's files; `Renderer::SharedToon` (src/renderer.cpp,
-`if (!loaded)` block) falls back to built-in ramps from the `kShade` table
-(lit = white, a 4-row soft step from row 14 to the shade color). The user
-saw a comparison and wants FuwaFuwaDance's own toons used everywhere, made
-better.
+Models may reference MMD's shared toon01..10. We never ship MMD's files;
+`Renderer::SharedToon` (src/renderer.cpp) falls back to built-in ramps from
+the `kRamps` table: per slot a lit and a shade color, a step (start row,
+width) and an optional lighter band in the lit part (toon06). Values are our
+own, designed to match the character of MMD's toons (hard step at row 16;
+05 soft, rows ~18-24; 06 gold with a thin highlight at rows 9-10 and the
+step at ~22-24; 07-10 white with a very faint tint, since no MMD `Data`
+folder was available to check the real ones).
 
-1. Use our own toons on the user's laptop too. Today their
-   `~/.local/share/mikudancestudio/toon` (MMD toons copied there by the old
-   install) wins over the built-in ramps, via the legacy search path added
-   in the rename. Ask before touching their files, then move that folder
-   to `~/.local/share/fuwafuwadance/mmd-toon-reference/` (not searched; it
-   stays useful as `--ref` / `FFD_TOON_DIR` for comparing) and remove the
-   two legacy `mikudancestudio/toon` lines from `SharedToon`. Keep the
-   `FFD_TOON_DIR` / `~/.local/share/fuwafuwadance/toon` user override.
-2. Refine the ramps. Preview: `tools/toon_preview.py out.png --ref
-   ~/.local/share/fuwafuwadance/mmd-toon-reference` (reads kShade and the
-   step straight from renderer.cpp; strip + shaded sphere per slot; Read
-   the PNG to look at it). Measured character of the reference copies
-   (32x32, row 0 = lit; use as targets for tone and step, design our own
-   values, do not copy pixels):
-
-   | slot | reference character | built-in now |
-   |---|---|---|
-   | 00 | white, no shade | same |
-   | 01 | neutral grey, shade lum ~0.80, hard step at row 16 | close; step soft |
-   | 02 | faint pink, lum ~0.91, hard at 16 | too red/orange |
-   | 03 | dark neutral grey, lum ~0.60, hard at 16 | pale violet, far too light |
-   | 04 | near white, warm, lum ~0.95, hard at 16 | too orange |
-   | 05 | faint peach, lum ~0.93, soft step low (rows ~20-24) | too violet |
-   | 06 | gold: lit yellow, shade dark yellow lum ~0.63, light highlight band around rows 8-11 | grey |
-   | 07-10 | pure white in these copies | tinted shade |
-
-   - The reference copies are the fallbacks embedded in MikuMikuDance.exe
-     (upstream res/assets), not MMD's `Data/toon07..10.bmp`; real 07-10 may
-     not be white. Ask the user whether they have an MMD `Data` folder to
-     check against before deciding 07-10 (else make them very light).
-   - Toon06 needs a lit color other than white and a highlight band: extend
-     the table to per-slot {lit, shade, step row, step width, optional band}
-     instead of shade-only.
-   - Prefer a hard (1-2 row) step at row 16 like MMD unless a slot is soft.
-3. Show the user the preview (built-in vs reference) and get an OK before
-   committing. Then render a model that really uses shared toons: find one
-   by running snapshots with `FFD_TOON_DIR` pointing at solid red
-   toon00..10 and seeing which models change (see "Testing without
-   clicking"; in the 2026-12-07 test only models 3 and 4 of the scratch
-   list changed, and only through toon00).
-4. Commit (author ZeonPlay, no AI attribution), push, reinstall locally
-   (`ninja -C build install`). Ask whether to release it as v0.1.1 (bump
-   version, metainfo `<release>`, PKGBUILD pkgver; tag; then
-   `updpkgsums` + `.SRCINFO` after the tag).
+- The user's old `~/.local/share/mikudancestudio/toon` (MMD toons) was moved
+  to `~/.local/share/fuwafuwadance/mmd-toon-reference/` (not searched) and
+  the legacy search path removed. User override stays: `FFD_TOON_DIR` or
+  `~/.local/share/fuwafuwadance/toon`.
+- Preview: `tools/toon_preview.py out.png --ref
+  ~/.local/share/fuwafuwadance/mmd-toon-reference` (parses `kRamps`).
+- Models that really use shared toons (found with solid red toons via
+  `FFD_TOON_DIR`, one slot at a time): 鸣潮_锁暝 uses toon04, Ye Shunguang
+  uses toon01. Rendered with built-in vs reference toons they look almost
+  identical; the user approved.
 - New release: bump `project(... VERSION)`, metainfo `<release>`, PKGBUILD
   `pkgver` (+ `updpkgsums`, `.SRCINFO` after tagging), commit, `git tag -a
   vX.Y.Z`, push the tag; the workflow publishes the release.

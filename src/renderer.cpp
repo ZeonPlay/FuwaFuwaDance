@@ -667,10 +667,6 @@ GLuint Renderer::SharedToon(int index) {
         dirs.push_back(std::string(data) + "/fuwafuwadance/toon");
     else if (const char* home = std::getenv("HOME"))
         dirs.push_back(std::string(home) + "/.local/share/fuwafuwadance/toon");
-    if (const char* data = std::getenv("XDG_DATA_HOME"); data && data[0])
-        dirs.push_back(std::string(data) + "/mikudancestudio/toon"); // name before 0.1.0
-    else if (const char* home = std::getenv("HOME"))
-        dirs.push_back(std::string(home) + "/.local/share/mikudancestudio/toon");
     if (const char* base = SDL_GetBasePath())
         dirs.push_back(std::string(base) + "../share/fuwafuwadance/toon");
 #ifdef FFD_TOON_DIR
@@ -691,20 +687,39 @@ GLuint Renderer::SharedToon(int index) {
             break;
     }
     if (!loaded) {
-        // Built-in ramps (this project's own): lit upper half, a tinted
-        // shade below with a short soft step between them.
-        static const std::uint8_t kShade[11][3] = {
-            {255, 255, 255}, {204, 204, 204}, {255, 214, 204}, {214, 214, 230}, {244, 212, 186},
-            {230, 204, 214}, {196, 196, 196}, {230, 222, 196}, {204, 222, 230}, {222, 204, 222},
-            {242, 226, 214}};
+        // Built-in ramps (this project's own values): row 0 is lit, row 31
+        // is the deepest shade.  Each slot has a lit and a shade color, a
+        // step (start row and width in rows; small = hard, as MMD's toons
+        // are) and an optional lighter band inside the lit part (toon06).
+        struct Ramp {
+            std::uint8_t lit[3], shade[3];
+            float stepStart, stepWidth;
+            int bandFrom, bandTo;  // rows, inclusive; bandFrom < 0 = no band
+            std::uint8_t band[3];
+        };
+        static const Ramp kRamps[11] = {
+            {{255, 255, 255}, {255, 255, 255}, 15.0f, 1.0f, -1, -1, {0, 0, 0}},        // 00 white
+            {{255, 255, 255}, {200, 200, 202}, 15.0f, 1.0f, -1, -1, {0, 0, 0}},        // 01 grey
+            {{255, 255, 255}, {247, 222, 224}, 15.0f, 1.0f, -1, -1, {0, 0, 0}},        // 02 pink
+            {{255, 255, 255}, {150, 150, 154}, 15.0f, 1.0f, -1, -1, {0, 0, 0}},        // 03 dark grey
+            {{255, 255, 255}, {250, 240, 233}, 15.0f, 1.0f, -1, -1, {0, 0, 0}},        // 04 warm white
+            {{255, 255, 255}, {255, 229, 219}, 17.5f, 7.0f, -1, -1, {0, 0, 0}},        // 05 peach, soft
+            {{255, 236, 104}, {197, 173, 14}, 21.5f, 3.0f, 9, 10, {255, 249, 204}},   // 06 gold
+            {{255, 255, 255}, {242, 242, 248}, 15.0f, 1.0f, -1, -1, {0, 0, 0}},        // 07 cool white
+            {{255, 255, 255}, {248, 241, 236}, 15.0f, 1.0f, -1, -1, {0, 0, 0}},        // 08 cream
+            {{255, 255, 255}, {238, 244, 246}, 15.0f, 1.0f, -1, -1, {0, 0, 0}},        // 09 aqua white
+            {{255, 255, 255}, {246, 238, 244}, 15.0f, 1.0f, -1, -1, {0, 0, 0}}};       // 10 lilac white
+        const Ramp& r = kRamps[slot];
         img.width = 1;
         img.height = 32;
         img.rgba.clear();
         for (int y = 0; y < 32; ++y) {
-            const float t = std::clamp((static_cast<float>(y) - 14.0f) / 4.0f, 0.0f, 1.0f);
+            const float t = std::clamp((static_cast<float>(y) - r.stepStart) / r.stepWidth, 0.0f, 1.0f);
+            const bool inBand = r.bandFrom >= 0 && y >= r.bandFrom && y <= r.bandTo;
+            const std::uint8_t* lit = inBand ? r.band : r.lit;
             std::uint8_t px[4] = {255, 255, 255, 255};
             for (int c = 0; c < 3; ++c)
-                px[c] = static_cast<std::uint8_t>(std::lround(255.0f + t * (kShade[slot][c] - 255.0f)));
+                px[c] = static_cast<std::uint8_t>(std::lround(lit[c] + t * (r.shade[c] - lit[c])));
             img.rgba.insert(img.rgba.end(), px, px + 4);
         }
     }

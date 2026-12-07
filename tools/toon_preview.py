@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Preview FuwaFuwaDance's built-in toon ramps (toon01..10).
 
-Reads the ramp table (kShade) and the step rows straight from
+Reads the ramp table (kRamps) straight from
 src/renderer.cpp, draws each ramp as a strip plus a skin-toned sphere shaded
 the way the renderer looks toons up (row = (0.5 - 0.5 * N.L) * 31, lit at
 the top), and optionally puts a second row from a folder of toonNN.bmp/.png
@@ -24,17 +24,23 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 def builtin_ramps():
     src = (ROOT / "src/renderer.cpp").read_text()
-    table = re.search(r"kShade\[11\]\[3\] = \{(.*?)\};", src, re.S).group(1)
-    shades = [tuple(map(int, t)) for t in re.findall(r"\{(\d+), (\d+), (\d+)\}", table)]
-    step = re.search(r"static_cast<float>\(y\) - ([\d.]+)f\) / ([\d.]+)f", src)
-    start, width = float(step.group(1)), float(step.group(2))
+    table = re.search(r"kRamps\[11\] = \{(.*?)\};", src, re.S).group(1)
     ramps = []
-    for shade in shades:
+    for line in table.splitlines():
+        line = line.split("//")[0]
+        nums = [float(x) for x in re.findall(r"-?[\d.]+", line)]
+        if len(nums) < 13:
+            continue
+        lit, shade = nums[0:3], nums[3:6]
+        start, width, lo, hi = nums[6:10]
+        band = nums[10:13]
         col = []
         for y in range(32):
             t = min(max((y - start) / width, 0.0), 1.0)
-            col.append([round(255 + t * (shade[c] - 255)) for c in range(3)])
+            base = band if lo >= 0 and lo <= y <= hi else lit
+            col.append([round(base[c] + t * (shade[c] - base[c])) for c in range(3)])
         ramps.append(np.array(col, dtype=np.uint8))
+    assert len(ramps) == 11, len(ramps)
     return ramps
 
 
