@@ -82,7 +82,9 @@ file(GLOB_RECURSE bt3_sources CONFIGURE_DEPENDS
     "${BULLET3_SRC}/BulletDynamics/*.cpp")
 add_library(ffd_bullet3 OBJECT ${bt3_sources})
 target_include_directories(ffd_bullet3 SYSTEM PRIVATE "${BULLET3_SRC}")
-target_compile_options(ffd_bullet3 PRIVATE -w -fwrapv -ffunction-sections -fdata-sections)
+# -fno-lto: the sealing below needs real machine code in these objects
+# (makepkg builds with -flto=auto, whose objects hold only GCC's IR).
+target_compile_options(ffd_bullet3 PRIVATE -w -fwrapv -ffunction-sections -fdata-sections -fno-lto)
 set_target_properties(ffd_bullet3 PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # The physics code, once per engine.
@@ -95,7 +97,7 @@ add_library(ffd_physics3 OBJECT src/physics_bullet.cpp)
 target_compile_definitions(ffd_physics3 PRIVATE
     FFD_PHYSICS_NS=bullet3 FFD_PHYSICS_FACTORY=CreateBullet3Physics)
 target_include_directories(ffd_physics3 SYSTEM PRIVATE "${BULLET3_SRC}")
-target_compile_options(ffd_physics3 PRIVATE -ffunction-sections -fdata-sections)
+target_compile_options(ffd_physics3 PRIVATE -ffunction-sections -fdata-sections -fno-lto)
 
 foreach(physics ffd_physics275 ffd_physics3)
     target_include_directories(${physics} PRIVATE src third_party)
