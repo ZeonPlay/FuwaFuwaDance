@@ -65,10 +65,12 @@ Last updated: 2026-12-07 (v0.1.1: own toons, Bullet 3 engine, motion retargeting
      bone dot within 12 px, no drag, no Ctrl/Shift) deselects the bone;
      T / View > Gizmo hides the gizmo but keeps the selection (saved in
      imgui.ini as `Gizmo=`). Esc and Edit > Deselect still work. Verified
-     offscreen (select 左腕, click empty, press T). Uncommitted.
+     offscreen (select 左腕, click empty, press T).
   11. 2026-12-07, user: "atur agar bisa mengatur ketebalan edges, sekalian
-     kasih fitur QoL ..., /unslop ini tampilan front end nya ubah". Done,
-     uncommitted (see "Edge thickness, QoL and the new look").
+     kasih fitur QoL ..., /unslop ini tampilan front end nya ubah". Done
+     (see "Edge thickness, QoL and the new look"); items 9 and 11 released
+     as **v0.1.2** (CI check run first, then tag; all jobs green):
+     https://github.com/ZeonPlay/FuwaFuwaDance/releases/tag/v0.1.2
   10. Then the feature ideas under "Not done yet".
 
 ### Toon task (done 2026-12-07)
