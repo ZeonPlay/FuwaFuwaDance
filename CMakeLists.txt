@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(fuwafuwadance VERSION 0.1.2
+project(fuwafuwadance VERSION 0.1.3
         DESCRIPTION "Play and edit MikuMikuDance models, motions, projects and music"
         HOMEPAGE_URL "https://github.com/ZeonPlay/FuwaFuwaDance"
         LANGUAGES C CXX)
