@@ -78,7 +78,9 @@ jobs:
           chown -R builder "$work"
           cd "$work" && su builder -c "makepkg -f --nocheck"
           mkdir -p "$GITHUB_WORKSPACE/dist"
-          cp "$work"/*.pkg.tar.zst "$GITHUB_WORKSPACE/dist/"
+          # makepkg's default debug split package is not released
+          find "$work" -maxdepth 1 -name '*.pkg.tar.zst' ! -name '*-debug-*' \
+            -exec cp {} "$GITHUB_WORKSPACE/dist/" \;
           ls -l "$GITHUB_WORKSPACE/dist"
       - uses: actions/upload-artifact@v4
         with:
