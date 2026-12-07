@@ -1,6 +1,6 @@
 # Maintainer: ZeonPlay <https://github.com/ZeonPlay>
 pkgname=fuwafuwadance
-pkgver=0.1.1
+pkgver=0.1.2
 pkgrel=1
 pkgdesc="Play and edit MikuMikuDance models, motions, projects and music natively (MMD 9.32 compatible)"
 arch=('x86_64')
