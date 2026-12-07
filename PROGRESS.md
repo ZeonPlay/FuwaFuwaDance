@@ -14,7 +14,34 @@ clone of the upstream Win32/DirectX 9 reconstruction
 Notes below written before the move say `linux/...` and `../src/...` for the
 same places.
 
-Last updated: 2026-12-07 (own repo, packaging, releases).
+Last updated: 2026-12-07 (renamed to FuwaFuwaDance, v0.1.0 released).
+
+## Start here (next session)
+
+- Work in `~/Projects/fuwafuwadance` (remote `origin` =
+  https://github.com/ZeonPlay/FuwaFuwaDance, branch `main`).
+- v0.1.0 is released: https://github.com/ZeonPlay/FuwaFuwaDance/releases/tag/v0.1.0
+  (AppImage, .deb, .rpm, Arch .pkg.tar.zst, tar.gz, SHA256SUMS.txt; all built
+  by CI, the AppImage also run and compared on the user's laptop).
+- Open items, in order:
+  1. Delete the old fork ZeonPlay/MikuDanceStudio-Linux (unused). Needs the
+     user to delete it in Settings, or `gh auth refresh -h github.com -s
+     delete_repo` first (gh has no delete_repo scope yet).
+  2. AUR: the user is creating an account. When they have one and their SSH
+     key (`~/.ssh/aur`) is added: clone `ssh://aur@aur.archlinux.org/
+     fuwafuwadance.git`, copy `packaging/arch/PKGBUILD` and `.SRCINFO`
+     (sha256 already pinned for v0.1.0), commit as ZeonPlay, push.
+  3. The user's installed copy in `~/.local` is still the old
+     `mikudancestudio` build: offer to uninstall it (bin, .desktop, icon,
+     mime under ~/.local) and `ninja -C build install` FuwaFuwaDance with
+     `-DCMAKE_INSTALL_PREFIX=$HOME/.local`. Their MMD toons in
+     `~/.local/share/mikudancestudio/toon` are still searched (legacy path);
+     settings migrate from `~/.local/share/MikuDanceStudio/mikudancestudio/
+     imgui.ini` on first start.
+  4. Then the feature ideas under "Not done yet".
+- New release: bump `project(... VERSION)`, metainfo `<release>`, PKGBUILD
+  `pkgver` (+ `updpkgsums`, `.SRCINFO` after tagging), commit, `git tag -a
+  vX.Y.Z`, push the tag; the workflow publishes the release.
 
 ## Ground rules
 
@@ -478,16 +505,16 @@ native = Arch .pkg.tar.zst + .deb + .rpm; no AUR account yet.
   archlinux:base-devel: makepkg on a `git archive`-like tarball; job
   `release` on `v*` tags: `gh release create` with all files and
   SHA256SUMS.txt. `workflow_dispatch` builds artifacts only.
-- Verified locally: system build, bundled build (binary needs only libepoxy +
-  libc/libstdc++, snapshot identical), cpack TGZ, makepkg + package file list.
-  Not run locally (no rpmbuild / dpkg / docker; running the downloaded
-  linuxdeploy was refused by the permission classifier): .deb, .rpm,
-  AppImage -> checked by CI.
-- AUR: the user has no AUR account yet. Steps: create an account on
-  aur.archlinux.org, add an SSH public key, then `git clone
-  ssh://aur@aur.archlinux.org/fuwafuwadance.git`, copy PKGBUILD with the
-  real sha256 of the tag tarball (`updpkgsums`), `makepkg --printsrcinfo >
-  .SRCINFO`, commit, push.
+- Verified: system build, bundled build (binary needs only libepoxy +
+  libc/libstdc++), makepkg of the real v0.1.0 tag tarball, CI run green
+  (all jobs), CI AppImage runs here and renders identically. The .deb
+  depends only on libc6/libepoxy0/libgcc-s1/libstdc++6. .deb / .rpm not yet
+  installed on a real Ubuntu / Fedora. makepkg's `-debug` package is left
+  out of releases.
+- Renamed MikuDanceStudio-Linux -> FuwaFuwaDance (user: name from MMD's style
+  but no "MMD"/"Miku"; candidates were web-checked first, as the user asked).
+  Env vars / CMake options use `FFD_`; `MigrateOldSettings` (main.cpp) copies
+  the old imgui.ini once, renaming `[MikuDanceStudio]` sections.
 
 ## Not done yet (ideas the user saw)
 
