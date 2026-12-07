@@ -14,7 +14,7 @@ clone of the upstream Win32/DirectX 9 reconstruction
 Notes below written before the move say `linux/...` and `../src/...` for the
 same places.
 
-Last updated: 2026-12-07 (own toon ramps after v0.1.0).
+Last updated: 2026-12-07 (v0.1.1: own toons, Bullet 3 engine, motion retargeting).
 
 ## Start here (next session)
 
@@ -39,11 +39,21 @@ Last updated: 2026-12-07 (own toon ramps after v0.1.0).
      entry, icon, .pmx/.pmd/.vmd/.pmm associations, KDE cache refreshed);
      the old `mikudancestudio` files were removed. Update it with
      `ninja -C build install` (build/ is configured for $HOME/.local).
-  4. Done 2026-12-07: our own toons (see "Toon task" below). **NEXT:** ask
-     the user whether to release it as v0.1.1 (bump version, metainfo
-     `<release>`, PKGBUILD pkgver; tag; then `updpkgsums` + `.SRCINFO`
-     after the tag).
-  5. Then the feature ideas under "Not done yet".
+  4. Done 2026-12-07: our own toons (see "Toon task" below), committed and
+     pushed; the user is testing them in the app.
+  5. Done 2026-12-07: Bullet 3.25 as a second, runtime-selectable physics
+     engine (see "Two physics engines").
+  6. Done 2026-12-07: motions on game-extracted models, steps 1 and 2 (see
+     "Motion retargeting").
+  7. 2026-12-07, user: "catat di progress dulu, kita commit terus bikin di
+     release": toons + engines + retargeting committed and released as
+     **v0.1.1** (CI run by workflow_dispatch first, because the Bullet 3
+     object sealing (`ld -r` / `objcopy`) had only been built locally; then
+     version bump, tag, release notes added with `gh release edit`, then
+     `updpkgsums` + `.SRCINFO`).
+  8. **NEXT:** step 3 of retargeting = leg IK added at load for models
+     without IK (asked for after steps 1-2; the user tests v0.1.1 first).
+  9. Then the feature ideas under "Not done yet".
 
 ### Toon task (done 2026-12-07)
 
@@ -96,6 +106,11 @@ update-mime-database ~/.local/share/mime; update-desktop-database ~/.local/share
   `-DCMAKE_CXX_FLAGS="-fsanitize=address,undefined"` (the old one lived in
   the reference clone's `linux/build-asan`). Run it with
   `ASAN_OPTIONS=detect_leaks=0`.
+- **Heavy builds** (ASan, a fresh build dir, a worktree): the laptop has
+  7 GB RAM; ninja's default -j8 made systemd-oomd kill the whole kitty
+  terminal (and the Claude session) twice. Build them in the background as
+  `systemd-run --user --scope -p MemoryMax=2500M -p MemorySwapMax=1G nice -n 10
+  ninja -C DIR -j2`. Incremental builds of `build/` are fine.
 - `~/.local/bin` is **not** on the desktop session's PATH, so CMake writes the
   installed `.desktop` file with an absolute `Exec=` path. Keep it that way.
 - After every change the user tests, reinstall (`ninja -C build install`)
@@ -550,6 +565,76 @@ native = Arch .pkg.tar.zst + .deb + .rpm; no AUR account yet.
   but no "MMD"/"Miku"; candidates were web-checked first, as the user asked).
   Env vars / CMake options use `FFD_`; `MigrateOldSettings` (main.cpp) copies
   the old imgui.ini once, renaming `[MikuDanceStudio]` sections.
+
+## Two physics engines (2026-12-07, user: "gas opsi 2")
+
+The user wanted to see newer Bullet next to 2.75. Both are in one binary:
+
+- `third_party/bullet3`: Bullet 3.25 (GitHub tag 3.25, tarball sha256
+  c45afb6399e3f68036ddb641c6bf6f552bf332d5ab6be62f7e6c54eda05ceb77), only
+  `LinearMath`, `BulletCollision`, `BulletDynamics` and the two Common
+  headers, build files removed, otherwise unmodified.
+- `src/physics.hpp`: engine-neutral `ModelPhysics` interface,
+  `PhysicsEngine {Bullet275, Bullet3}`, current-engine global,
+  `CreateModelPhysics`. `src/physics_bullet.cpp` is the old implementation
+  (class `BulletPhysics`), compiled twice with `FFD_PHYSICS_NS` /
+  `FFD_PHYSICS_FACTORY` (CMake targets `ffd_physics275`, `ffd_physics3`).
+- The two Bullets define the same names, so `cmake/isolate_object.sh` links
+  `ffd_physics3` + Bullet 3 into `build/physics_bullet3_isolated.o` (`ld -r
+  --gc-sections`) and renames every defined global symbol **and every
+  COMDAT group signature** to `ffd_b3_...`; only
+  `mds::CreateBullet3Physics` stays. Without the group renaming the final
+  link merged a Bullet 3 group (e.g. `btRigidBody` D5) with 2.75's and
+  2.75's static `s_fixed` registered a null destructor: glibc aborted at
+  startup (`__cxa_atexit: func != NULL`). Check after changes:
+  `nm --defined-only -g` on that object shows only the factory unprefixed;
+  `readelf -gW` shows no unprefixed group.
+- UI: View > Physics engine (Bullet 2.75 "as MMD" / Bullet 3.25 "newer");
+  `ModelInstance::RebuildPhysics` recreates the bodies on the new engine at
+  the current frame. Saved in imgui.ini as `PhysicsEngine=275|3`, applied
+  in the settings handler's `ApplyAllFn`. CLI `--physics bullet275|bullet3`
+  (any mode, wins over the saved choice; snapshots default to 2.75).
+- Verified: 2.75 snapshots at frames 120 and 400 (Ye Shunguang + 动作＋表情)
+  are bit-identical to the build before the change; Bullet 3 runs and
+  differs slightly (hair, ribbons); switching via the menu offscreen
+  (`FFD_UI_SCRIPT`) works, status "Physics engine: Bullet 3.25", playback
+  continues. Binary 8.4 -> 9.5 MB.
+
+## Motion retargeting (2026-12-07, user: "gas, mulai langkah 1 dan 2")
+
+The user asked whether game-extracted .pmx (Umamusume: Oguri Cap, Copano
+Rickey; Unity names Hip/Waist/Spine/Chest/Arm_L..., no IK, T-pose) can play
+VMDs, pointing at mmd_tools. mmd_tools (read at commit b0ba6ae) has no
+automatic game mapping: a bone mapper by name (PMX / Blender / renamed via
+a user CSV dictionary) and "Treat Current Pose as Rest Pose"; no IK added.
+Plan agreed: 1 bone map, 2 rest pose, 3 leg IK (not started).
+
+- `src/retarget.hpp/.cpp`: standard MMD source skeleton table (全ての親 >
+  センター > グルーブ > 腰 > 上半身 > 上半身2 > 首 > 頭, 下半身 > 足 > ひざ >
+  足首, 肩 > 腕 > 腕捩 > ひじ > 手捩 > 手首 > fingers), built-in Umamusume map,
+  user CSV maps in `$XDG_DATA_HOME/fuwafuwadance/bonemap/*.csv` (a fitting
+  user map wins). A map applies to a model without a bone named センター
+  when >= 8 bones and >= 60 % of its pairs are found.
+- Retarget: source global rotation S(k) = S(parent) * key(k) (keys of bones
+  the model lacks, e.g. グルーブ/腰/下半身, are sampled too); model bone i
+  gets global S(k) * rest(i), local = global(mapped parent)^-1 * that
+  (unmapped bones between keep identity). Translation only for 全ての親 and
+  センター (センター takes the displacement of 腰, i.e. センター+グルーブ+腰).
+- rest(i): automatic = upper arm and forearm turned from the model's
+  direction to 40 degrees below horizontal, other bones inherit the mapped
+  parent's. "Use pose as rest" (Scene panel): rest(i) = S_keyed(k)^-1 *
+  shown global rotation, overrides cleared, so the shown pose stays. Not
+  saved anywhere (per session).
+- `ModelInstance::BoneKeyName` returns the MMD name for mapped bones, so
+  motions bind and edited keys are written under MMD names.
+- Verified: Oguri Cap and Copano Rickey follow 动作＋表情 at frames 0, 120,
+  400, 900 like Ye Shunguang does; MMD models render bit-identical to
+  before; both buttons keep the shown pose (diff <= rounding); user CSV
+  picked; ASan/UBSan clean. Known: legs are straight or follow the
+  motion's raw FK leg keys (no IK yet; Rickey's legs cross at frame 0);
+  face morphs have Unity names (EyeBrow_1_R(WaraiA)...) and are not mapped;
+  the gizmo on a mapped bone edits the MMD-local pose, so it may not turn
+  exactly around the drawn axes when rest != identity.
 
 ## Not done yet (ideas the user saw)
 

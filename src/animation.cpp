@@ -132,6 +132,11 @@ ModelInstance::ModelInstance(Model model) : model_(std::move(model)) {
     }
 
     boneMotion_.assign(bones.size(), -1);
+    retarget_ = BuildRetarget(model_);
+    if (retarget_) {
+        retargetRotate_.assign(bones.size(), glm::quat(1, 0, 0, 0));
+        retargetTranslate_.assign(bones.size(), glm::vec3(0));
+    }
     morphMotion_.assign(model_.morphs.size(), nullptr);
     morphTranslate_.assign(bones.size(), glm::vec3(0));
     morphRotate_.assign(bones.size(), glm::quat(1, 0, 0, 0));
@@ -197,7 +202,7 @@ ModelInstance::ModelInstance(Model model) : model_(std::move(model)) {
     }
 
     if (!model_.rigidBodies.empty())
-        physics_ = std::make_unique<ModelPhysics>(*this);
+        physics_ = CreateModelPhysics(*this, CurrentPhysicsEngine());
 
     Update(0.0f, 0.0f, false);
     ResetPhysics(0.0f);
@@ -213,6 +218,11 @@ void ModelInstance::AddMotion(Motion motion) {
 }
 
 std::string ModelInstance::BoneKeyName(int bone) const {
+    if (retarget_) {
+        const int k = retarget_->source[static_cast<std::size_t>(bone)];
+        if (k >= 0)
+            return retarget_->sourceKey[static_cast<std::size_t>(k)];
+    }
     return model_.bones[static_cast<std::size_t>(bone)].sjisName.substr(0, 15);
 }
 
@@ -230,6 +240,14 @@ void ModelInstance::Bind() {
         } else {
             boneMotion_[i] = static_cast<int>(motionBones_.size());
             motionBones_.push_back(&it->second);
+        }
+    }
+    if (retarget_) {
+        sourceTracks_.assign(retarget_->sourceKey.size(), nullptr);
+        for (std::size_t k = 0; k < retarget_->sourceKey.size(); ++k) {
+            auto it = motion_.bones.find(retarget_->sourceKey[k]);
+            if (it != motion_.bones.end() && !it->second.empty())
+                sourceTracks_[k] = &it->second;
         }
     }
     for (std::size_t i = 0; i < model_.morphs.size(); ++i) {
@@ -447,10 +465,59 @@ void ModelInstance::EvaluateKeys(float frame) {
         if ((b.flags & kBoneIK) && !motion_.ik.empty())
             n.ikEnabled = SampleIk(motion_.ik, b.sjisName.substr(0, 20), frame);
     }
+    if (retarget_)
+        RetargetKeys(frame, false);
     for (std::size_t i = 0; i < morphWeights_.size(); ++i) {
         keyedMorph_[i] = morphMotion_[i] ? SampleMorph(*morphMotion_[i], frame) : 0.0f;
         morphWeights_[i] = std::isnan(morphOverrides_[i]) ? keyedMorph_[i] : morphOverrides_[i];
     }
+}
+
+// Mapped bones hold standard-skeleton (MMD-local) poses in keyedPose_ and
+// the overrides; turn them, plus the keys of standard bones the model lacks
+// (グルーブ, 腰, 下半身 ...), into the model's own local poses.
+void ModelInstance::RetargetKeys(float frame, bool keyedOnly) {
+    const Retarget& r = *retarget_;
+    sourceLocal_.assign(r.target.size(), BonePose{});
+    for (std::size_t k = 0; k < r.target.size(); ++k) {
+        const int t = r.target[k];
+        if (t >= 0) {
+            const auto tu = static_cast<std::size_t>(t);
+            sourceLocal_[k] = !keyedOnly && boneOverrides_[tu].active ? boneOverrides_[tu].pose : keyedPose_[tu];
+        } else if (k < sourceTracks_.size() && sourceTracks_[k]) {
+            sourceLocal_[k] = SampleBone(*sourceTracks_[k], frame);
+        }
+    }
+    ComputeSourcePose(sourceLocal_, sourcePose_);
+    if (keyedOnly)
+        return;
+    ApplyRetarget(r, sourcePose_, retargetRotate_, retargetTranslate_);
+    for (std::size_t i = 0; i < nodes_.size(); ++i) {
+        if (r.source[i] < 0)
+            continue;
+        nodes_[i].animRotate = retargetRotate_[i];
+        nodes_[i].animTranslate = retargetTranslate_[i];
+    }
+}
+
+void ModelInstance::SetRetargetRestFromPose() {
+    if (!retarget_)
+        return;
+    RetargetKeys(frame_, true); // what the keys alone give here
+    Retarget& r = *retarget_;
+    for (std::size_t i = 0; i < nodes_.size(); ++i) {
+        const int k = r.source[i];
+        if (k < 0)
+            continue;
+        const glm::quat shown = glm::normalize(glm::quat_cast(glm::mat3(nodes_[i].global)));
+        r.rest[i] = glm::normalize(glm::inverse(sourcePose_.rotate[static_cast<std::size_t>(k)]) * shown);
+        boneOverrides_[i].active = false;
+    }
+}
+
+void ModelInstance::ResetRetargetRest() {
+    if (retarget_)
+        retarget_->rest = retarget_->autoRest;
 }
 
 void ModelInstance::ApplyMorphs() {
@@ -912,6 +979,14 @@ void ModelInstance::Update(float frame, float dt, bool physics) {
     }
     const perf::Scope timer(perf::Section::Skinning);
     Skin();
+}
+
+void ModelInstance::RebuildPhysics(float frame) {
+    if (!physics_)
+        return;
+    physics_.reset();
+    physics_ = CreateModelPhysics(*this, CurrentPhysicsEngine());
+    ResetPhysics(frame);
 }
 
 void ModelInstance::ResetPhysics(float frame) {

@@ -163,7 +163,8 @@ const char* kUsage =
     "       fuwafuwadance files... --ui-snapshot out.png [--size WxH]\n"
     "       fuwafuwadance files... --save-pmm project.pmm\n"
     "       fuwafuwadance files... --export video.mp4 [--size WxH] [--fps 30|60] [--range START:END]\n"
-    "                                [--free-camera] [--no-music]\n\n"
+    "                                [--free-camera] [--no-music]\n"
+    "Any mode: --physics bullet275|bullet3 (rigid-body engine; default: the saved choice, else 2.75)\n\n"
     "Opens PMX/PMD models, .x/.vac accessories, VMD motions, PMM projects and music files.\n"
     "Press F1 in the window for the controls.";
 
@@ -457,6 +458,7 @@ int main(int argc, char** argv) {
     std::string savePmmPath, exportPath;
     int exportFps = 30, rangeStart = 0, rangeEnd = -1;
     bool sizeGiven = false;
+    bool physicsFromCli = false;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--snapshot" && i + 1 < argc)
@@ -483,6 +485,15 @@ int main(int argc, char** argv) {
             selectBone = argv[++i];
         else if (a == "--no-self-shadow")
             noSelfShadow = true;
+        else if (a == "--physics" && i + 1 < argc) {
+            PhysicsEngine e;
+            if (!ParsePhysicsEngine(argv[++i], e)) {
+                std::fprintf(stderr, "--physics: use bullet275 or bullet3\n");
+                return 2;
+            }
+            SetCurrentPhysicsEngine(e);
+            physicsFromCli = true;
+        }
         else if (a == "--version") {
             std::printf("fuwafuwadance %s\n", FFD_VERSION);
             return 0;
@@ -543,6 +554,8 @@ int main(int argc, char** argv) {
     const auto appOwner = std::make_unique<App>(); // after the context: destroyed before it
     App& app = *appOwner;
     app.window = window.get();
+    app.savedPhysicsEngine = CurrentPhysicsEngine();
+    app.physicsEngineFromCli = physicsFromCli;
 
     int exitCode = 0;
     try {

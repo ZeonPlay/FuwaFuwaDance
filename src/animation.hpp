@@ -12,6 +12,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include "model.hpp"
+#include "retarget.hpp"
 #include "vmd.hpp"
 
 namespace mds {
@@ -136,6 +137,9 @@ public:
     void Update(float frame, float dt, bool physics);
     // Re-seats every rigid body on the current animated pose (after seeks).
     void ResetPhysics(float frame);
+    // Recreates the rigid bodies on the current physics engine
+    // (CurrentPhysicsEngine()) and re-seats them at `frame`.
+    void RebuildPhysics(float frame);
 
     // Skinned output, refreshed by Update() when skinned on the CPU.
     bool SkinnedOnCpu() const { return skinnedOnCpu_; }
@@ -157,6 +161,15 @@ public:
     const glm::vec3& BoundsMin() const { return boundsMin_; }
     const glm::vec3& BoundsMax() const { return boundsMax_; }
     bool HasPhysics() const;
+
+    // Motion retargeting for models without standard MMD bones (retarget.hpp).
+    // Mapped bones take the standard names for motion keys, so keys edited
+    // here are written under MMD names.
+    const Retarget* GetRetarget() const { return retarget_.get(); }
+    // Makes the pose shown now what the motion's keys produce at this frame
+    // (the user posed the model into MMD's rest pose); drops the overrides.
+    void SetRetargetRestFromPose();
+    void ResetRetargetRest();
 
     // Used by ModelPhysics.
     std::vector<Node>& MutableNodes() { return nodes_; }
@@ -212,6 +225,13 @@ private:
     glm::vec3 boundsMin_{0}, boundsMax_{0};
     std::unique_ptr<ModelPhysics> physics_;
     float frame_ = 0;
+    void RetargetKeys(float frame, bool keyedOnly);
+    std::unique_ptr<Retarget> retarget_;
+    std::vector<const std::vector<BoneKey>*> sourceTracks_; // per standard bone
+    std::vector<BonePose> sourceLocal_;
+    SourcePose sourcePose_;
+    std::vector<glm::quat> retargetRotate_;
+    std::vector<glm::vec3> retargetTranslate_;
 };
 
 } // namespace mds

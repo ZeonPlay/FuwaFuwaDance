@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "physics.hpp"
 #include "accessory.hpp"
 #include "animation.hpp"
 #include "audio.hpp"
@@ -70,6 +71,10 @@ struct App {
     bool playing = false;
     bool loop = false;
     bool physics = true;
+    // Saved engine choice (imgui.ini), applied with SetPhysicsEngine once
+    // the settings are read; a --physics flag wins over it for that run.
+    PhysicsEngine savedPhysicsEngine = PhysicsEngine::Bullet275;
+    bool physicsEngineFromCli = false;
     bool motionCamera = true;
     // The view was moved away from the camera motion and not registered yet
     // (freeCamera holds it).  Like a pose edit, a seek or play drops it.
@@ -142,6 +147,9 @@ void ShowError(App& app, const std::string& message);
 void Seek(App& app, double frame);
 void SetPlaying(App& app, bool playing);
 void ResetAllPhysics(App& app);
+// Switches every model (and later loads) to `engine`, re-seated at the
+// current frame.
+void SetPhysicsEngine(App& app, PhysicsEngine engine);
 void Tick(App& app, double dt);
 // Skins on the GPU when the setting asks for it and the renderer can.
 void ApplySkinningMode(const App& app);

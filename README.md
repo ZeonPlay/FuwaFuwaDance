@@ -7,7 +7,7 @@ like MikuMikuDance v9.32, a docked editor and video export.
 
 It uses SDL3 for the window, input and audio, OpenGL 3.3 for rendering, Dear
 ImGui for the editor and the unmodified Bullet 2.75 sources MikuMikuDance's
-physics behaves like. It started as the Linux port of
+physics behaves like (Bullet 3.25 is built in too, selectable for comparison). It started as the Linux port of
 [MikuDanceStudio](https://github.com/jstzwj/MikuDanceStudio), the open-source
 Windows reconstruction of MikuMikuDance, and is now developed on its own,
 Linux only.
@@ -46,6 +46,18 @@ Models that bring their own toon textures are not affected.
 - Bullet physics set up like MikuMikuDance v9.32: gravity -98, fixed 1/60 s
   steps, kinematic / dynamic / dynamic+bone-position bodies, 6DOF spring joints,
   collision groups, the joint overstretch clamp
+- Motions on models without standard MMD bones (for example models
+  extracted from games): a bone map gives their bones MMD names, rotations
+  are carried over through a standard MMD skeleton and T-pose arms are
+  lowered to MMD's rest pose. Built in: Umamusume. Add your own as
+  `~/.local/share/fuwafuwadance/bonemap/NAME.csv`, one `MMD name,model
+  name` pair per line (`#` comments); a fitting map of yours wins. Scene >
+  "Use pose as rest" takes the pose you set as the rest pose instead (like
+  mmd_tools' "Treat Current Pose as Rest Pose"). No leg IK is added yet, and
+  facial expressions are not mapped.
+- Two physics engines in one program: Bullet 2.75 (default, as MMD) and
+  Bullet 3.25 (View > Physics engine, or `--physics bullet3`); the choice is
+  remembered
 - MMD look: diffuse + ambient, texture, sphere maps (sph/spa), toon, specular,
   edges (outlines), planar ground shadow, self shadow (shadow map, toggle in
   Display), grid

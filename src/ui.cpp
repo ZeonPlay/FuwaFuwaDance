@@ -756,6 +756,18 @@ void DrawMenuBar(App& app) {
             if (app.physics)
                 ResetAllPhysics(app);
         }
+        if (ImGui::BeginMenu("Physics engine")) {
+            for (PhysicsEngine e : {PhysicsEngine::Bullet275, PhysicsEngine::Bullet3}) {
+                const bool current = CurrentPhysicsEngine() == e;
+                const char* note = e == PhysicsEngine::Bullet275 ? "as MMD" : "newer";
+                if (ImGui::MenuItem(PhysicsEngineName(e), note, current) && !current) {
+                    SetPhysicsEngine(app, e);
+                    ImGui::MarkIniSettingsDirty();
+                    SetStatus(app, std::string("Physics engine: ") + PhysicsEngineName(e));
+                }
+            }
+            ImGui::EndMenu();
+        }
         ImGui::MenuItem("Edges", "E", &app.options.edges);
         ImGui::MenuItem("Ground shadow", "G", &app.options.groundShadow);
         ImGui::MenuItem("Grid", "H", &app.options.grid);
@@ -1297,6 +1309,28 @@ void DrawScene(App& app) {
         if (ImGui::Button("Clear motion") && m->HasMotion()) {
             PushUndo(app, app.selectedModel);
             m->ClearMotion();
+        }
+        if (const Retarget* r = m->GetRetarget()) {
+            int mapped = 0;
+            for (int k : r->source)
+                mapped += k >= 0 ? 1 : 0;
+            ImGui::TextColored(ImVec4(0.55f, 0.8f, 1, 1), "Bone map: %s (%d bones)", r->mapName.c_str(), mapped);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("This model has no standard MMD bones. Motions are played on it\n"
+                                  "through a bone map; its keys use the MMD names.");
+            if (ImGui::Button("Use pose as rest")) {
+                m->SetRetargetRestFromPose();
+                SetStatus(app, "Rest pose for motions set from the current pose");
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Pose the model like a standard MMD model at rest (arms lowered)\n"
+                                  "with no motion keys here, then press this: motions are then played\n"
+                                  "relative to that pose. Like mmd_tools' \"Treat Current Pose as Rest Pose\".");
+            ImGui::SameLine();
+            if (ImGui::Button("Automatic rest")) {
+                m->ResetRetargetRest();
+                SetStatus(app, "Rest pose for motions: automatic");
+            }
         }
     }
     if (!app.pendingMotions.empty())
@@ -2904,14 +2938,21 @@ void RegisterSettings(App& app) {
             q.gpuSkinning = i != 0;
         else if (std::sscanf(line, "PerfOverlay=%d", &i) == 1)
             a.showPerf = i != 0;
+        else if (std::sscanf(line, "PhysicsEngine=%d", &i) == 1 && !a.physicsEngineFromCli)
+            a.savedPhysicsEngine = i == 3 ? PhysicsEngine::Bullet3 : PhysicsEngine::Bullet275;
+    };
+    h.ApplyAllFn = [](ImGuiContext*, ImGuiSettingsHandler* handler) {
+        App& a = *static_cast<App*>(handler->UserData);
+        SetPhysicsEngine(a, a.savedPhysicsEngine);
     };
     h.WriteAllFn = [](ImGuiContext*, ImGuiSettingsHandler* handler, ImGuiTextBuffer* buf) {
         const App& a = *static_cast<const App*>(handler->UserData);
         const QualitySettings& q = a.quality;
         buf->appendf("[%s][Settings]\n", handler->TypeName);
-        buf->appendf("Preset=%d\nMsaa=%d\nRenderScale=%.2f\nShadowMap=%d\nPowerSaving=%d\nGpuSkinning=%d\nPerfOverlay=%d\n\n",
+        buf->appendf("Preset=%d\nMsaa=%d\nRenderScale=%.2f\nShadowMap=%d\nPowerSaving=%d\nGpuSkinning=%d\nPerfOverlay=%d\n",
                      q.preset, q.msaa, q.renderScale, q.shadowMapSize, q.powerSaving ? 1 : 0,
                      q.gpuSkinning ? 1 : 0, a.showPerf ? 1 : 0);
+        buf->appendf("PhysicsEngine=%d\n\n", a.savedPhysicsEngine == PhysicsEngine::Bullet3 ? 3 : 275);
     };
     ImGui::AddSettingsHandler(&h);
 }

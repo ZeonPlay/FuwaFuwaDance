@@ -70,6 +70,54 @@ endforeach()
 target_link_libraries(ffd_BulletCollision PUBLIC ffd_LinearMath)
 target_link_libraries(ffd_BulletDynamics PUBLIC ffd_BulletCollision)
 
+# Bullet 3.25 (third_party/bullet3, unmodified apart from dropping its build
+# files) as a second, selectable engine.  It defines the same names as 2.75,
+# so it and the physics code compiled against it are linked into one object
+# whose symbols are renamed (cmake/isolate_object.sh); only the factory
+# mds::CreateBullet3Physics stays visible.
+set(BULLET3_SRC "${CMAKE_CURRENT_SOURCE_DIR}/third_party/bullet3/src")
+file(GLOB_RECURSE bt3_sources CONFIGURE_DEPENDS
+    "${BULLET3_SRC}/LinearMath/*.cpp"
+    "${BULLET3_SRC}/BulletCollision/*.cpp"
+    "${BULLET3_SRC}/BulletDynamics/*.cpp")
+add_library(ffd_bullet3 OBJECT ${bt3_sources})
+target_include_directories(ffd_bullet3 SYSTEM PRIVATE "${BULLET3_SRC}")
+target_compile_options(ffd_bullet3 PRIVATE -w -fwrapv -ffunction-sections -fdata-sections)
+set_target_properties(ffd_bullet3 PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# The physics code, once per engine.
+add_library(ffd_physics275 STATIC src/physics_bullet.cpp)
+target_compile_definitions(ffd_physics275 PRIVATE
+    FFD_PHYSICS_NS=bullet275 FFD_PHYSICS_FACTORY=CreateBullet275Physics)
+target_link_libraries(ffd_physics275 PRIVATE ffd_BulletDynamics)
+
+add_library(ffd_physics3 OBJECT src/physics_bullet.cpp)
+target_compile_definitions(ffd_physics3 PRIVATE
+    FFD_PHYSICS_NS=bullet3 FFD_PHYSICS_FACTORY=CreateBullet3Physics)
+target_include_directories(ffd_physics3 SYSTEM PRIVATE "${BULLET3_SRC}")
+target_compile_options(ffd_physics3 PRIVATE -ffunction-sections -fdata-sections)
+
+foreach(physics ffd_physics275 ffd_physics3)
+    target_include_directories(${physics} PRIVATE src third_party)
+    target_link_libraries(${physics} PRIVATE glm::glm)
+    target_compile_definitions(${physics} PRIVATE GLM_ENABLE_EXPERIMENTAL)
+    target_compile_options(${physics} PRIVATE -Wall -Wextra -Wno-unused-parameter -g1)
+    set_target_properties(${physics} PROPERTIES POSITION_INDEPENDENT_CODE ON)
+endforeach()
+
+set(FFD_BULLET3_OBJECT "${CMAKE_CURRENT_BINARY_DIR}/physics_bullet3_isolated.o")
+add_custom_command(OUTPUT "${FFD_BULLET3_OBJECT}"
+    COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/cmake/isolate_object.sh"
+        "${FFD_BULLET3_OBJECT}" _ZN3mds20CreateBullet3PhysicsERNS_13ModelInstanceE ffd_b3_
+        "${CMAKE_LINKER}" "${CMAKE_NM}" "${CMAKE_OBJCOPY}" "${CMAKE_READELF}"
+        "$<TARGET_OBJECTS:ffd_physics3>" "$<TARGET_OBJECTS:ffd_bullet3>"
+    DEPENDS ffd_physics3 ffd_bullet3 "$<TARGET_OBJECTS:ffd_physics3>" "$<TARGET_OBJECTS:ffd_bullet3>"
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/isolate_object.sh"
+    COMMAND_EXPAND_LISTS
+    COMMENT "Sealing Bullet 3 into one object"
+    VERBATIM)
+set_source_files_properties("${FFD_BULLET3_OBJECT}" PROPERTIES EXTERNAL_OBJECT ON GENERATED ON)
+
 add_library(ffd_imgui STATIC
     third_party/imgui/imgui.cpp
     third_party/imgui/imgui_draw.cpp
@@ -90,6 +138,8 @@ add_executable(fuwafuwadance
     src/vmd.cpp
     src/animation.cpp
     src/physics.cpp
+    src/retarget.cpp
+    "${FFD_BULLET3_OBJECT}"
     src/renderer.cpp
     src/audio.cpp
     src/image.cpp
@@ -105,7 +155,7 @@ add_executable(fuwafuwadance
 )
 target_include_directories(fuwafuwadance PRIVATE src third_party)
 target_link_libraries(fuwafuwadance PRIVATE
-    ffd_imgui ${FFD_SDL_TARGET} PkgConfig::EPOXY glm::glm ffd_BulletDynamics)
+    ffd_imgui ${FFD_SDL_TARGET} PkgConfig::EPOXY glm::glm ffd_physics275)
 target_compile_options(fuwafuwadance PRIVATE -Wall -Wextra -Wno-unused-parameter
     -g1) # line tables only: crash / hang reports in the log can name file:line
 # -rdynamic: function names in stack traces (diag.cpp)
@@ -140,6 +190,7 @@ install(FILES data/io.github.zeonplay.fuwafuwadance.metainfo.xml
         DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
 install(FILES LICENSE README.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
 install(FILES third_party/bullet275/LICENSE.txt DESTINATION ${CMAKE_INSTALL_DOCDIR}/licenses RENAME bullet.txt)
+install(FILES third_party/bullet3/LICENSE.txt DESTINATION ${CMAKE_INSTALL_DOCDIR}/licenses RENAME bullet3.txt)
 install(FILES third_party/imgui/LICENSE.txt DESTINATION ${CMAKE_INSTALL_DOCDIR}/licenses RENAME imgui.txt)
 install(FILES THIRD-PARTY-NOTICES.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
 if(FFD_BUNDLED_SDL)

@@ -52,6 +52,16 @@ void ResetAllPhysics(App& app) {
         m->ResetPhysics(static_cast<float>(app.frame));
 }
 
+void SetPhysicsEngine(App& app, PhysicsEngine engine) {
+    app.savedPhysicsEngine = engine;
+    if (engine == CurrentPhysicsEngine())
+        return;
+    SetCurrentPhysicsEngine(engine);
+    for (auto& m : app.models)
+        m->RebuildPhysics(static_cast<float>(app.frame));
+    diag::Write("physics engine: %s", PhysicsEngineName(engine));
+}
+
 void Seek(App& app, double frame) {
     // Like MikuMikuDance, moving the frame drops unregistered pose changes.
     for (auto& m : app.models)

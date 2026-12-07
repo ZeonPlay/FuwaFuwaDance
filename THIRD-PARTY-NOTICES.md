@@ -6,6 +6,7 @@ the following components, each under its own license.
 | Component | Where | License |
 |---|---|---|
 | Bullet Physics 2.75 (Erwin Coumans) | `third_party/bullet275`, compiled in, unmodified | zlib, `third_party/bullet275/LICENSE.txt` |
+| Bullet Physics 3.25 (Erwin Coumans) | `third_party/bullet3` (LinearMath, BulletCollision, BulletDynamics only), compiled in, unmodified | zlib, `third_party/bullet3/LICENSE.txt` |
 | Dear ImGui (Omar Cornut) | `third_party/imgui`, compiled in | MIT, `third_party/imgui/LICENSE.txt` |
 | stb_image (Sean Barrett) | `third_party/stb`, compiled in | public domain (Unlicense) or MIT, see the end of `stb_image.h` |
 | SDL 3 (Sam Lantinga and contributors) | linked; compiled in statically in the .deb, .rpm, AppImage and tar.gz builds | zlib, installed as `licenses/SDL3.txt` in those builds |
